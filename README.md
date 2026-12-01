@@ -73,9 +73,13 @@ Interactive version: [`docs/architecture.html`](docs/architecture.html) (open lo
 
 - A Rust crate speaks InnerTube, impersonating several official client identities and falling back
   between them when one fails.
-- Stream URLs are protected by obfuscated JavaScript and BotGuard attestation. On iOS, PoToken comes
-  from BotGuard running in a hidden WKWebView, never in the UI.
-- The UI is a SvelteKit SPA that only calls Rust commands and events.
+- Stream URLs are protected by obfuscated JavaScript and BotGuard attestation. The orchestrator
+  deciphers them; on iOS the PoToken generator is still a stub, so it falls back to clients that
+  need no PoToken.
+- AVFoundation reads audio from a loopback proxy in the app, which pulls bounded byte ranges from
+  googlevideo to avoid its throttling of open-ended streams.
+- The UI is a SvelteKit SPA that only calls Rust commands and events. CarPlay and the widgets are
+  native and own no data; they call into the same Rust code.
 
 ## Tests
 
