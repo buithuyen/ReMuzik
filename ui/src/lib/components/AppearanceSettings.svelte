@@ -264,7 +264,7 @@
 	control?: Snippet;
 	below?: Snippet;
 })}
-	<div data-setting-row class="px-4 py-3.5">
+	<div class="px-4 py-3.5">
 		<div class="flex min-h-8 items-center justify-between gap-4">
 			<div class="flex min-w-0 items-center gap-2">
 				<span class="text-sm font-medium">{o.title}</span>
@@ -306,9 +306,9 @@
 
 <!-- Options scroll, the preview does not. Side by side from `lg` up; below it the preview becomes a
      strip above the options, since under the options it would be out of sight while dragging. -->
-<div class="flex min-h-0 flex-1 max-lg:flex-col-reverse">
+<div class="flex flex-col-reverse">
 	<!-- relative: see the content pane in SettingsDialog (#406). -->
-	<div class="relative min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
+	<div class="relative min-w-0 overflow-x-hidden">
 		<section class={GROUP}>
 			<h3 class={LABEL}>{t('settings.sections.theme')}</h3>
 			<div data-settings-card class={CARD}>
@@ -372,11 +372,6 @@
 					desc: t('settings.themes.artwork_accent_hint'),
 					control: artworkAccentSwitch
 				})}
-				{@render row({
-					title: t('settings.themes.matugen'),
-					desc: t('settings.themes.matugen_hint'),
-					control: matugenSwitch
-				})}
 			</div>
 		</section>
 
@@ -395,19 +390,9 @@
 					control: zoomStepper
 				})}
 				{@render row({
-					title: t('settings.themes.app_icon'),
-					desc: t('settings.themes.app_icon_hint'),
-					control: appIconButtons
-				})}
-				{@render row({
 					title: t('settings.themes.blur_playlist_header'),
 					desc: t('settings.themes.blur_playlist_header_hint'),
 					control: blurHeaderSwitch
-				})}
-				{@render row({
-					title: t('settings.themes.now_playing_pill'),
-					desc: t('settings.themes.now_playing_pill_hint'),
-					control: nowPlayingPillSwitch
 				})}
 			</div>
 		</section>
@@ -426,12 +411,6 @@
 						below: isCustomFont[fr.key] ? type : undefined
 					})}
 				{/each}
-				{@render row({
-					title: t('settings.themes.load_font_file'),
-					desc: t('settings.themes.load_font_file_hint'),
-					control: addFontButton,
-					below: custom.fontFiles.length ? fontFileList : undefined
-				})}
 			</div>
 		</section>
 
@@ -439,80 +418,14 @@
 			<h3 class={LABEL}>{t('settings.sections.player_view')}</h3>
 			<div data-settings-card class={CARD}>
 				{@render row({
-					title: t('settings.themes.classic_player'),
-					desc: t('settings.themes.classic_player_hint'),
-					control: classicPlayerSwitch
-				})}
-				{@render row({
-					title: t('settings.themes.cover_lyric'),
-					desc: t('settings.themes.cover_lyric_hint'),
-					control: coverLyricSwitch
-				})}
-				{@render row({
-					title: t('settings.themes.cover_lyric_romanized'),
-					desc: t('settings.themes.cover_lyric_romanized_hint'),
-					control: coverLyricRomanizedSwitch
-				})}
-				{@render row({
-					title: t('settings.themes.open_player'),
-					desc: t('settings.themes.open_player_hint'),
-					control: openPlayerSwitch
-				})}
-				{@render row({
-					title: t('settings.themes.empty_click_player'),
-					desc: t('settings.themes.empty_click_player_hint'),
-					control: emptyClickSwitch
-				})}
-				{@render row({
-					title: t('settings.themes.tabbed_player'),
-					desc: t('settings.themes.tabbed_player_hint'),
-					control: tabbedSwitch
-				})}
-				{@render row({
 					title: t('settings.themes.artwork_background'),
 					desc: t('settings.themes.artwork_background_hint'),
 					control: artworkBgSwitch
 				})}
-				{@render row({
-					title: t('settings.themes.theater_clock'),
-					desc: t('settings.themes.theater_clock_hint'),
-					control: theaterClockSwitch
-				})}
-				{#if appearance.theaterClock}
-					{@render row({
-						title: t('settings.themes.theater_clock_side'),
-						control: theaterClockSideSelect
-					})}
-					{@render row({
-						title: t('settings.themes.theater_clock_format'),
-						control: theaterClockFormatSelect
-					})}
-				{/if}
 			</div>
 		</section>
 	</div>
 
-	<aside
-		data-settings-aside
-		class="flex shrink-0 gap-3 bg-muted/30 px-5 py-5 lg:w-[22rem] lg:flex-col lg:border-l max-lg:items-center max-lg:border-b max-lg:py-3"
-	>
-		<h3 class="{LABEL} max-lg:hidden">{t('settings.themes.preview')}</h3>
-		<div class="max-lg:w-52 max-lg:shrink-0">
-			<ThemeMock id={theme.id} dark={isDark} overrides={live} {detail} />
-		</div>
-		<div class="flex min-w-0 flex-col gap-3 lg:flex-1">
-			<p class="text-xs leading-relaxed text-muted-foreground">{t('settings.themes.preview_hint')}</p>
-			<div class="flex flex-col items-start gap-1.5 lg:mt-auto">
-				<Button variant="outline" size="sm" disabled={isDefaultCustom()} onclick={resetAll}>
-					<HugeiconsIcon icon={ArrowTurnBackwardIcon} size={15} strokeWidth={2} />
-					{t('common.reset')}
-				</Button>
-				<p class="text-xs leading-relaxed text-muted-foreground max-lg:hidden">
-					{t('settings.themes.reset_theme_hint')}
-				</p>
-			</div>
-		</div>
-	</aside>
 </div>
 
 <!-- Segmented, like audio quality: one exclusive choice. Under the description rather than beside
@@ -765,14 +678,9 @@
 		checked={appearance.classicPlayer}
 		onCheckedChange={(on) => setAppearance({ classicPlayer: on })}
 	/>{/snippet}
-{#snippet coverLyricSwitch()}<Switch
-		checked={appearance.coverLyric}
-		disabled={appearance.classicPlayer}
-		onCheckedChange={(on) => setAppearance({ coverLyric: on })}
-	/>{/snippet}
 {#snippet coverLyricRomanizedSwitch()}<Switch
 		checked={appearance.coverLyricRomanized}
-		disabled={appearance.classicPlayer || !appearance.coverLyric}
+		disabled={appearance.classicPlayer}
 		onCheckedChange={(on) => setAppearance({ coverLyricRomanized: on })}
 	/>{/snippet}
 {#snippet openPlayerSwitch()}<Switch

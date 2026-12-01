@@ -40,6 +40,8 @@
 		onplay,
 		onAdd,
 		onRemove,
+		onMoveUp,
+		onMoveDown,
 		removeLabel = t('player.remove_from_playlist'),
 		playlistId,
 		queueIndex,
@@ -86,6 +88,8 @@
 		onAdd?: () => void;
 		/** Adds a remove menu item (label via `removeLabel`). */
 		onRemove?: () => void;
+		onMoveUp?: () => void;
+		onMoveDown?: () => void;
 		removeLabel?: string;
 		/** The playlist this row is playing from — adds "Remove from this playlist" to its menu. */
 		playlistId?: string | null;
@@ -245,7 +249,7 @@
 	data-selected={selectable ? selected : undefined}
 	aria-describedby={selectable ? selectionDescriptionId : undefined}
 	aria-label={selectable ? t(guestAdd ? 'selection.track_guest' : 'selection.track', { title: song.title }) : guestAdd ? `Add ${song.title} to the session queue` : `Play ${song.title}`}
-	class="group flex w-full cursor-pointer items-center gap-3 rounded-lg p-2 hover:bg-accent/10 {selected
+	class="group flex w-full min-h-14 cursor-pointer items-center gap-3 rounded-lg px-2 py-2.5 short:min-h-11 short:gap-2 short:py-1 active:bg-accent/15 {selected
 		? 'bg-primary/15'
 		: active
 		? 'bg-accent/10'
@@ -305,12 +309,12 @@
 			{/if}
 			{#if !hideThumb}
 				{#if song.thumbnail}
-					<img src={thumb(song.thumbnail, 96)} alt="" class="h-10 w-10 shrink-0 rounded-md object-cover" loading="lazy" />
+					<img src={thumb(song.thumbnail, 96)} alt="" class="h-10 w-10 shrink-0 rounded-md object-cover short:h-8 short:w-8" loading="lazy" />
 				{:else}
 					<!-- An untagged file has no artwork of its own. The logo keeps the row aligned with
 					     its neighbours. -->
 					<div
-						class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground/20"
+						class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground/20 short:h-8 short:w-8"
 					>
 						<LogoMark class="size-3/4" />
 					</div>
@@ -452,8 +456,8 @@
 			     `focus-within`: a hidden element can't take focus, so the row (which is focusable) is
 			     what has to reveal it before Tab can reach it. -->
 			<div
-				class="flex items-center gap-0.5 {rated === 'indifferent'
-					? 'invisible group-focus-within:visible group-hover:visible'
+				class="flex items-center gap-0.5 max-sm:hidden {rated === 'indifferent'
+					? 'invisible group-focus-within:visible group-hover:visible pointer-coarse:visible'
 					: ''}"
 			>
 				{@render rateButton(ThumbsUpIcon, 'like', t('common.like'))}
@@ -490,13 +494,13 @@
 			{song}
 			onAdd={rowAdd}
 			{onRemove}
+			{onMoveUp}
+			{onMoveDown}
 			{removeLabel}
 			{playlistId}
 			{queueIndex}
 			{inLibraryList}
-			triggerClass="cursor-pointer rounded-md p-1.5 text-muted-foreground hover:bg-accent/20 hover:text-foreground {compact
-				? ''
-				: 'invisible group-focus-within:visible group-hover:visible'}"
+			triggerClass="cursor-pointer rounded-md p-1.5 text-muted-foreground hover:bg-accent/20 hover:text-foreground"
 		/>
 		{@render trailing?.()}
 	</div>

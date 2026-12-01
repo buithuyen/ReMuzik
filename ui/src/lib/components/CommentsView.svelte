@@ -23,6 +23,7 @@
 	import { auth, playback } from '$lib/player.svelte';
 	import { t } from '$lib/i18n.svelte';
 	import CommentRow from './CommentRow.svelte';
+	import { commentsWritable } from '$lib/flags.svelte';
 	import CommentComposer from './CommentComposer.svelte';
 
 	// Only mounted while a comments surface is on screen (the docked panel or the player view's
@@ -171,7 +172,7 @@
 
 	<div class="min-h-0 flex-1 overflow-y-auto" bind:this={scroller}>
 		<!-- The comment box: only when the response carried a way to post (signed in). -->
-		{#if comments.header?.composer && (comments.status === 'ready' || comments.status === 'loading')}
+		{#if commentsWritable() && comments.header?.composer && (comments.status === 'ready' || comments.status === 'loading')}
 			<div class="border-b px-4 py-3">
 				<CommentComposer
 					bind:value={comments.create.text}

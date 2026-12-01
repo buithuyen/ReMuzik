@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+	import { parallax } from '$lib/gestures';
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { afterNavigate, goto } from '$app/navigation';
@@ -254,7 +255,7 @@
 	// Tile covers. localStorage rather than SQLite, like `personal`: only the webview reads them.
 	// A category's first playlist changes over weeks, so a stale cover still shows while its
 	// replacement is fetched, and a fresh one is never asked for twice.
-	const ART_KEY = 'limusic:mood-art';
+	const ART_KEY = 'remuzik:mood-art';
 	const ART_TTL_MS = 7 * 24 * 3600_000;
 	type ArtStore = Record<string, { url: string; at: number }>;
 	let art = $state<Record<string, string>>({});
@@ -404,8 +405,11 @@
      you were when you return from a result. isolate: the wash below sits at -z-10 inside it. -->
 <div class="relative isolate" bind:this={root}>
 	<div
-		class="pointer-events-none absolute inset-x-0 top-0 -z-10 h-72 overflow-hidden"
+		class="pointer-events-none absolute inset-x-0 -z-10 overflow-hidden"
+		data-bleed
+		style="top: calc(-1 * env(safe-area-inset-top)); height: calc(18rem + env(safe-area-inset-top))"
 		aria-hidden="true"
+		{@attach parallax()}
 	>
 		<div
 			class="absolute inset-0 opacity-[0.18]"
@@ -414,17 +418,17 @@
 		<div class="absolute inset-0 bg-gradient-to-b from-transparent to-background"></div>
 	</div>
 
-	<h1 class="px-6 pt-10 font-heading text-4xl font-bold tracking-tight">{t('common.search')}</h1>
+	<h1 class="px-4 pt-4 font-heading text-2xl font-bold tracking-tight short:pt-2 short:text-xl">{t('common.search')}</h1>
 
 	<div class="h-px" {@attach stickWatch}></div>
 	<div
-		class="sticky top-0 z-20 px-6 pb-3 pt-4 transition-colors duration-200 {stuck
-			? 'bg-background'
+		class="bleed-x sticky top-0 z-20 pb-3 pt-3 short:pb-2 short:pt-2 transition-colors duration-200 {stuck
+			? 'bg-background before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-background'
 			: ''}"
 	>
 		<form
 			id="search-form"
-			class="relative max-w-2xl"
+			class="relative w-full"
 			onsubmit={(e) => {
 				e.preventDefault();
 				submitSearch();
@@ -437,7 +441,7 @@
 			<SearchSuggest
 				bind:value={query}
 				placeholder={t('common.search_placeholder')}
-				inputClass="h-12 rounded-full bg-card/80 pl-12 text-base shadow-sm md:text-base"
+				inputClass="h-12 rounded-full bg-card/80 pl-12 pr-12 text-base shadow-sm"
 				onpick={() => {
 					lastQuery = query;
 					noteSearch(query);
@@ -446,7 +450,7 @@
 			{#if query}
 				<button
 					type="button"
-					class="absolute right-2 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+					class="absolute right-2 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors active:bg-foreground/10"
 					aria-label={t('a11y.clear_search')}
 					title={t('a11y.clear_search')}
 					onclick={(e) => {
@@ -488,7 +492,7 @@
 		{/if}
 	</div>
 
-	<div class="px-6 pb-10 pt-4">
+	<div class="px-4 pb-6 pt-4">
 		{#if error}
 			<ErrorState message={error} onRetry={runSearch} />
 		{:else if searching}

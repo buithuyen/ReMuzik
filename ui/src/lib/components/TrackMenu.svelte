@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flags } from '$lib/flags.svelte';
 	// The ⋯ options menu shared by TrackRow (inline trigger) and MediaCard (overlay trigger).
 	// Right-clicking anywhere in the surrounding `[data-ctx]` element opens the same menu at the
 	// pointer (see `ctxHost`), which is what a track row's whole surface is for.
@@ -15,6 +16,8 @@
 		BookmarkMinus02Icon,
 		BookPlusIcon,
 		ArrowUpNarrowWideIcon,
+		ArrowUp01Icon,
+		ArrowDown01Icon,
 		ArrowDownWideNarrowIcon,
 		Radio02Icon,
 		ThumbsUpIcon,
@@ -37,8 +40,6 @@
 		bumpLibraryTrackCount,
 		enqueue,
 		inSongLibrary,
-		lookUpSongLibrary,
-		songLibraryPending,
 		songLibraryToken,
 		openShare,
 		notePlaylistRemove,
@@ -69,6 +70,8 @@
 		removeLabel = t('player.remove_from_playlist'),
 		playlistId,
 		queueIndex,
+		onMoveUp,
+		onMoveDown,
 		linksOnly = false,
 		inLibraryList = false
 	}: {
@@ -91,6 +94,9 @@
 		    the player bar). Lets the playlist removal take the row out of the queue that came from
 		    that playlist, rather than leaving a song the playlist no longer has queued up. */
 		queueIndex?: number;
+		/** Queue rows only: touch has no drag, so reordering is a menu action. */
+		onMoveUp?: () => void;
+		onMoveDown?: () => void;
 		/** Player-bar variant: ⋮ trigger, and only artist/album/shortcuts (queue and like already
 		    have their own buttons there). */
 		linksOnly?: boolean;
@@ -114,8 +120,6 @@
 		e.stopPropagation();
 		anchor = anchorMenu(e, { align: 'right' });
 		menuOpen = true;
-		if (!inLibraryList) lookUpSongLibrary(song);
-		holdLibrary = songLibraryPending(song);
 	}
 	// stopPropagation everywhere: the trigger sits inside a clickable row (TrackRow's whole row is a
 	// play target), so its click must not reach the row's onplay (e.g. replacing the queue with the
@@ -140,10 +144,6 @@
 	// builds itself (local files, On Repeat, a mirrored guest queue) rather than dead.
 	const inLib = $derived(inSongLibrary(song));
 	const libraryToken = $derived(songLibraryToken(song));
-	// A row YouTube sent no toggle with asks for one as the menu opens. The item holds its place,
-	// disabled, for as long as this menu stays open, so nothing below it jumps under the pointer
-	// whatever the answer is. The next open shows it or not straight away.
-	let holdLibrary = $state(false);
 	// A local file has no YouTube identity: liking it or sharing it is not a thing, so those items
 	// don't show. Queue, shortcuts, go-to-album and saving it to a playlist on this machine work.
 	const isLocal = $derived(api.isLocalId(song.video_id));
@@ -234,7 +234,7 @@
 	     falls through it onto the dialog's own rows. -->
 	<button
 		data-menu
-		class="pointer-events-auto fixed inset-0 z-[60] cursor-default"
+		class="pointer-events-auto fixed inset-0 z-[60] cursor-default bg-black/40"
 		onclick={close}
 		oncontextmenu={close}
 		aria-label={t('a11y.close_menu')}
@@ -242,20 +242,35 @@
 	></button>
 	<div
 		data-menu
-		class="pointer-events-auto fixed z-[70] min-w-44 animate-in rounded-lg border bg-popover p-1 text-popover-foreground shadow-xl duration-150 fade-in-0 zoom-in-95"
-		style={anchor.style}
+		class="pointer-events-auto fixed inset-x-0 bottom-0 z-[70] max-h-[min(80dvh,36rem)] animate-in overflow-y-auto rounded-t-2xl border-t bg-popover p-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] short:bottom-[calc(var(--tabbar-h)+max(0.15rem,env(safe-area-inset-bottom)))] short:max-h-[calc(100dvh-var(--tabbar-h)-3.5rem)] short:rounded-b-2xl short:mx-auto short:max-w-2xl short:grid short:grid-cols-2 short:content-start short:gap-x-2 short:[&>*:first-child]:col-span-2 short:[&_button]:min-h-11 text-popover-foreground shadow-2xl duration-200 fade-in-0 slide-in-from-bottom-4"
 		{@attach toBody}
-		{@attach fitMenu(anchor)}
 	>
+		<div class="mx-auto mb-2 mt-1 h-1 w-10 rounded-full bg-foreground/20" aria-hidden="true"></div>
+		{#if onMoveUp}
+			<button
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
+				onclick={(e) => run(e, onMoveUp)}
+			>
+				<HugeiconsIcon icon={ArrowUp01Icon} class="h-4 w-4" /> {t('player.move_up')}
+			</button>
+		{/if}
+		{#if onMoveDown}
+			<button
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
+				onclick={(e) => run(e, onMoveDown)}
+			>
+				<HugeiconsIcon icon={ArrowDown01Icon} class="h-4 w-4" /> {t('player.move_down')}
+			</button>
+		{/if}
 		{#if !linksOnly}
 			<button
-				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) => run(e, playNext)}
 			>
 				<HugeiconsIcon icon={ArrowUpNarrowWideIcon} class="h-4 w-4" /> {t('player.play_next')}
 			</button>
 			<button
-				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) => run(e, () => enqueue([song], false))}
 			>
 				<HugeiconsIcon icon={ArrowDownWideNarrowIcon} class="h-4 w-4" /> {t('player.add_to_queue')}
@@ -265,7 +280,7 @@
 		     say "keep going with more like this" about the song that's playing. -->
 		{#if !isLocal}
 			<button
-				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) => run(e, () => startRadio('song', song.video_id, song.title))}
 			>
 				<HugeiconsIcon icon={Radio02Icon} class="h-4 w-4" /> {t('player.start_radio')}
@@ -276,8 +291,8 @@
 		     mini player, so here it stays visible at every width. -->
 		{#if !isLocal}
 			<button
-				class="w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10 {linksOnly
-					? 'flex lg:hidden'
+				class="min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15 {linksOnly
+					? 'flex'
 					: 'flex'}"
 				onclick={(e) => run(e, () => toggleRating(song, 'like'))}
 			>
@@ -288,7 +303,7 @@
 				{rated === 'like' ? t('player.remove_from_liked') : t('player.save_to_liked')}
 			</button>
 			<button
-				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) => run(e, () => toggleRating(song, 'dislike'))}
 			>
 				<HugeiconsIcon
@@ -298,10 +313,9 @@
 				{rated === 'dislike' ? t('player.remove_dislike') : t('common.dislike')}
 			</button>
 		{/if}
-		{#if (libraryToken || holdLibrary) && !inLibraryList}
+		{#if libraryToken && !inLibraryList}
 			<button
-				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10 disabled:pointer-events-none disabled:opacity-50"
-				disabled={!libraryToken}
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) => run(e, () => toggleSongLibrary(song))}
 			>
 				<!-- altIcon/showAlt, not a ternary: `icon` is read once at mount. -->
@@ -316,7 +330,7 @@
 		{/if}
 		{#if song.artist_id}
 			<button
-				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) => run(e, () => goto(`/artist/${encodeURIComponent(song.artist_id!)}`))}
 			>
 				<HugeiconsIcon icon={UserListIcon} class="h-4 w-4" /> {t('player.go_to_artist')}
@@ -326,7 +340,7 @@
 		     exists for, and the name is a key in its own right. -->
 		{#if !isLocal && song.artists?.trim()}
 			<button
-				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) =>
 					run(e, () => {
 						// The first run when the byline has any, id and text together: pairing run[0]'s
@@ -344,14 +358,14 @@
 		     that changed still has one on its rows, and it would open a page this menu shouldn't offer. -->
 		{#if song.album_id && !isLocal}
 			<button
-				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) => run(e, () => goto(`/album/${encodeURIComponent(song.album_id!)}`))}
 			>
 				<HugeiconsIcon icon={Vynil02Icon} class="h-4 w-4" /> {t('player.go_to_album')}
 			</button>
 		{/if}
 		<button
-			class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+			class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 			onclick={(e) =>
 				run(e, () =>
 					isPick
@@ -368,9 +382,9 @@
 			<HugeiconsIcon icon={DashboardSquare02Icon} class="h-4 w-4" />
 			{isPick ? t('home.remove_shortcut') : t('home.add_shortcut')}
 		</button>
-		{#if !isLocal}
+		{#if !isLocal && flags.share}
 			<button
-				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) =>
 					run(e, () =>
 						openShare({
@@ -390,7 +404,7 @@
 		     scrobbling: connected somewhere, and the tab's switch on. -->
 		{#if (lastfm.connected || listenbrainz.connected) && prefs.scrobbling}
 			<button
-				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) =>
 					run(e, () => {
 						ui.scrobbleTrack = song;
@@ -403,7 +417,7 @@
 		{/if}
 		{#if linksOnly}
 			<button
-				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) => run(e, () => (ui.tempoPitchOpen = true))}
 			>
 				<HugeiconsIcon icon={PreferenceVerticalIcon} class="h-4 w-4" /> {t('dialogs.tempo_pitch.title')}
@@ -413,7 +427,7 @@
 		     people look for this in the menu and miss the icon. -->
 		{#if onAdd}
 			<button
-				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) => run(e, onAdd)}
 			>
 				<HugeiconsIcon icon={PlayListAddIcon} class="h-4 w-4" /> {t('player.save_to_playlist')}
@@ -421,7 +435,7 @@
 		{/if}
 		{#if onRemove}
 			<button
-				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-destructive hover:bg-destructive/10"
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] text-destructive active:bg-destructive/10"
 				onclick={(e) => run(e, onRemove)}
 			>
 				<HugeiconsIcon icon={PlayListRemoveIcon} class="h-4 w-4" /> {removeLabel}
@@ -429,7 +443,7 @@
 		{/if}
 		{#if removable}
 			<button
-				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-destructive hover:bg-destructive/10"
+				class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] text-destructive active:bg-destructive/10"
 				onclick={(e) => run(e, removeFromPlaylist)}
 			>
 				<HugeiconsIcon icon={PlayListRemoveIcon} class="h-4 w-4" />

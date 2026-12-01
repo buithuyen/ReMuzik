@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flags } from '$lib/flags.svelte';
 	import { tick, untrack, onDestroy, type Snippet } from 'svelte';
 	import { save } from '@tauri-apps/plugin-dialog';
 	import { HugeiconsIcon } from '@hugeicons/svelte';
@@ -22,9 +23,7 @@
 		ArrowDown01Icon,
 		Alert02Icon,
 		LinkSquare02Icon,
-		ComputerPhoneSyncIcon,
-		Search01Icon,
-		ArrowRight01Icon
+		ComputerPhoneSyncIcon
 	} from '@hugeicons/core-free-icons';
 	import { goto } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
@@ -35,19 +34,16 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Popover from '$lib/components/ui/popover';
 	import * as Select from '$lib/components/ui/select';
-	import { HELP_COMBO, IS_MAC } from '$lib/shortcuts';
+	import { HELP_COMBO } from '$lib/shortcuts';
 	import { copyText } from '$lib/clipboard';
 	import * as api from '$lib/api';
-	import { blocked, karaokeAvailability, karaokeConsent, karaokeModels, karaokeSelection, cancelKaraokeModelDownload, deleteKaraokeModel, playback, prefs, refreshLanguage, setAutoplay, ui, toast, unblockArtist, setKaraokeDevice, applyKaraokeStatus, chooseKaraokeModel, refreshKaraokeModels } from '$lib/player.svelte';
+	import { auth, blocked, karaokeAvailability, karaokeConsent, karaokeModels, karaokeSelection, cancelKaraokeModelDownload, deleteKaraokeModel, playback, prefs, refreshLanguage, setAutoplay, ui, toast, unblockArtist, setKaraokeDevice, applyKaraokeStatus, chooseKaraokeModel, refreshKaraokeModels } from '$lib/player.svelte';
 	import { win } from '$lib/win.svelte';
 	import { lt } from '$lib/lt.svelte';
 	import AppearanceSettings from '$lib/components/AppearanceSettings.svelte';
 	import Changelog from '$lib/components/Changelog.svelte';
-	import DiscordSettings from '$lib/components/DiscordSettings.svelte';
 	import ExperimentalBadge from '$lib/components/ExperimentalBadge.svelte';
 	import { KARAOKE_TIERS, tierMB } from '$lib/karaoke-tiers';
-	import ScrobbleSettings from '$lib/components/ScrobbleSettings.svelte';
-	import DevicesSettings from '$lib/components/DevicesSettings.svelte';
 	import {
 		updateState,
 		availableMessage,
@@ -57,33 +53,28 @@
 		recheckForUpdates
 	} from '$lib/updater.svelte';
 	import { getVersion } from '@tauri-apps/api/app';
-	import { t, tEn, setLocale, currentLocale, LOCALES, type TranslationKey } from '$lib/i18n.svelte';
-	import { SETTINGS, indexSettings, type SettingEntry, type SettingsTab } from '$lib/settings-search';
-	import { match } from '$lib/localsearch';
-	import { HOTKEY_ACTIONS } from '$lib/hotkeys.svelte';
-	import GlobalHotkeysSettings from '$lib/components/GlobalHotkeysSettings.svelte';
-	import LimusicAccountSettings from './LimusicAccountSettings.svelte';
-	import LimusicNotes from './LimusicNotes.svelte';
+	import { t, setLocale, currentLocale, LOCALES } from '$lib/i18n.svelte';
+	import AccountMenu from './AccountMenu.svelte';
 	import { limusic } from '$lib/limusic.svelte';
 	import LyricsSourcesSettings from '$lib/components/LyricsSourcesSettings.svelte';
 	import EnhancedLyricsSettings from '$lib/components/EnhancedLyricsSettings.svelte';
 	import LanguagePicker from '$lib/components/LanguagePicker.svelte';
 
-	type TabId = SettingsTab;
+	type TabId =
+		| 'general'
+		| 'themes'
+		| 'playback'
+		| 'contributing'
+		| 'hotkeys'
+		| 'discord'
+		| 'scrobbling'
+		| 'devices'
+		| 'data'
+		| 'about';
 	const TABS = $derived<{ id: TabId; label: string; hint: string; icon: typeof Settings02Icon }[]>([
 		{ id: 'general', label: t('settings.tabs.general'), hint: t('settings.tabs.general_hint'), icon: Settings02Icon },
 		{ id: 'themes', label: t('settings.tabs.themes'), hint: t('settings.tabs.themes_hint'), icon: PaintBoardIcon },
-		{ id: 'playback', label: t('settings.tabs.playback'), hint: t('settings.tabs.playback_hint'), icon: PlayCircleIcon },
-		// Only once the service has said it takes contributions (`limusic.available`).
-		...(limusic.available
-			? [{ id: 'contributing' as const, label: t('settings.tabs.contributing'), hint: t('settings.tabs.contributing_hint'), icon: PencilEdit02Icon }]
-			: []),
-		{ id: 'hotkeys', label: t('settings.tabs.hotkeys'), hint: t('settings.tabs.hotkeys_hint'), icon: KeyboardIcon },
-		{ id: 'discord', label: t('settings.tabs.discord'), hint: t('settings.tabs.discord_hint'), icon: DiscordIcon },
-		{ id: 'scrobbling', label: t('settings.tabs.scrobbling'), hint: t('settings.tabs.scrobbling_hint'), icon: LastFmIcon },
-		{ id: 'devices', label: t('settings.tabs.devices'), hint: t('settings.tabs.devices_hint'), icon: ComputerPhoneSyncIcon },
-		{ id: 'data', label: t('settings.tabs.data'), hint: t('settings.tabs.data_hint'), icon: Database02Icon },
-		{ id: 'about', label: t('settings.tabs.about'), hint: t('settings.tabs.about_hint'), icon: InformationCircleIcon }
+		{ id: 'playback', label: t('settings.tabs.playback'), hint: t('settings.tabs.playback_hint'), icon: PlayCircleIcon }
 	]);
 
 	// Shared shapes for the settings rows. Kept as strings so the markup below stays readable and
@@ -134,7 +125,6 @@
 	$effect(() => {
 		if (!ui.settingsOpen) return;
 		untrack(() => {
-			query = '';
 			// Opened on a section from elsewhere (the lyrics source picker): its tab, scrolled to it
 			// once the tab has rendered. The Last.fm menu and "Edit scrobble" open a whole tab.
 			if (ui.settingsFocus === 'scrobbling' || ui.settingsFocus === 'devices') {
@@ -192,7 +182,7 @@
 		diagError = '';
 		try {
 			const path = await save({
-				defaultPath: `limusic-diagnostics-${new Date().toISOString().slice(0, 10)}.txt`,
+				defaultPath: `remuzik-diagnostics-${new Date().toISOString().slice(0, 10)}.txt`,
 				filters: [{ name: 'Text', extensions: ['txt'] }]
 			});
 			if (!path) return;
@@ -216,7 +206,7 @@
 				version,
 				system
 			});
-			await api.openExternal(`https://github.com/SimoHypers/limusic/issues/new?${q}`);
+			await api.openExternal(`https://github.com/buithuyen/ReMuzik/issues/new?${q}`);
 		} catch (e) {
 			diagError = String(e);
 		}
@@ -241,38 +231,6 @@
 		return `${gb.toFixed(1)} GB`;
 	}
 
-	// Disk use by kind (#705), measured whenever the Data & storage tab shows and after a clear.
-	let usage = $state<api.StorageUsage | null>(null);
-	const STORAGE = [
-		{ id: 'library', color: 'var(--storage-1)', hint: 'settings.data.library_hint' },
-		{ id: 'audio', color: 'var(--storage-2)', hint: 'settings.data.audio_hint' },
-		{ id: 'karaoke', color: 'var(--storage-3)', hint: 'karaoke.settings.cache_used_desc' },
-		{ id: 'models', color: 'var(--storage-4)', hint: 'settings.data.models_hint' },
-		{ id: 'web', color: 'var(--storage-5)', hint: 'settings.data.web_hint' },
-		{ id: 'other', color: 'var(--muted-foreground)', hint: 'settings.data.other_hint' }
-	] as const;
-	const usageTotal = $derived(usage ? Object.values(usage).reduce((a, b) => a + b, 0) : 0);
-
-	async function loadStorage() {
-		try {
-			usage = await api.storageUsage();
-		} catch (e) {
-			console.warn(e);
-		}
-	}
-
-	$effect(() => {
-		if (ui.settingsOpen && tab === 'data') untrack(loadStorage);
-	});
-
-	// Models are removed one by one in Playback > Karaoke, so the storage row links there.
-	function showKaraokeSettings() {
-		tab = 'playback';
-		tick().then(() => {
-			document.getElementById('settings-karaoke')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-		});
-	}
-
 	async function clearKaraokeCache() {
 		if (!clearCacheConfirm) {
 			clearCacheConfirm = true;
@@ -286,7 +244,6 @@
 		clearCacheConfirm = false;
 		try {
 			await api.karaokeClearCache();
-			if (tab === 'data') loadStorage();
 			const status = await api.karaokeEngineStatus();
 			karaokeCacheBytes = status.cacheBytes;
 			toast.success(t('karaoke.settings.cleared'));
@@ -421,6 +378,9 @@
 	});
 	const hideVideosOn = $derived(settings.hide_videos === 'true');
 	const preferWordsOn = $derived(settings.lyrics_prefer_words === 'true');
+	// Off by default, iPhone only: the current line replaces the artist on the lock screen.
+	const lyricsNowPlayingOn = $derived(settings.lyrics_in_now_playing === 'true');
+	const isIos = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent);
 	// Off until the setting is turned on: still experimental, so nobody gets video they didn't ask
 	// for. Same test in `player.svelte.ts`, which hydrates `prefs` at launch.
 	const musicVideosOn = $derived(settings.music_videos === 'true');
@@ -430,8 +390,6 @@
 	// Off by default, and only offered with music videos on: it costs real GPU time on every frame.
 	const ambientOn = $derived(settings.ambient_light === 'true');
 	const preventDuplicatesOn = $derived(settings.prevent_duplicates === 'true');
-	// Off by default: pause when other apps play media.
-	const autoPauseOn = $derived(settings.auto_pause_other_audio === 'true');
 	// Off by default: shuffle applies to the queue it was turned on for (issue #117).
 	const stickyShuffleOn = $derived(settings.sticky_shuffle === 'true');
 	// Off by default: shuffle keeps what was added with Add to queue behind the playlist (#369).
@@ -456,106 +414,6 @@
 				.filter(Boolean)
 		)
 	);
-
-	// Settings search (#624): a query swaps the tab's content for the rows that match it, and picking
-	// one opens its tab on that row.
-	let query = $state('');
-	let searchInput = $state<HTMLInputElement | null>(null);
-	let pane: HTMLElement | undefined;
-	const searching = $derived(query.trim() !== '');
-	const firstTerm = $derived(query.trim().toLowerCase().split(/\s+/)[0]);
-	const HOTKEY_SECTIONS = {
-		playback: 'settings.hotkeys.section_playback',
-		audio: 'settings.hotkeys.section_audio',
-		window: 'settings.hotkeys.section_window'
-	} as const;
-	// Rows this machine never shows, the same tests as the markup below.
-	const unavailable = $derived(
-		new Set<string>([
-			...(IS_MAC ? ['settings.playback.auto_pause_other_audio'] : []),
-			...(systemTitlebarFixed ? ['settings.general.system_titlebar'] : []),
-			...(betaAvailable ? [] : ['settings.about.beta']),
-			...(karaokeAvailability.gpuSupported ? [] : ['karaoke.settings.device'])
-		])
-	);
-	const searchIndex = $derived(
-		indexSettings(
-			[
-				...SETTINGS,
-				...HOTKEY_ACTIONS.map(
-					(a): SettingEntry => ({
-						tab: 'hotkeys',
-						section: HOTKEY_SECTIONS[a.section],
-						title: a.titleKey,
-						desc: a.hintKey,
-						under: 'settings.hotkeys.enable'
-					})
-				)
-			].filter((e) => TABS.some((tb) => tb.id === e.tab) && !unavailable.has(e.title)),
-			t,
-			tEn
-		)
-	);
-	// Grouped by tab in the order of each tab's best hit, so the top row is the one Enter opens.
-	const results = $derived.by(() => {
-		const groups: { tab: (typeof TABS)[number]; rows: SettingEntry[] }[] = [];
-		for (const e of match(searchIndex, query)) {
-			let g = groups.find((x) => x.tab.id === e.tab);
-			if (!g) groups.push((g = { tab: TABS.find((tb) => tb.id === e.tab)!, rows: [] }));
-			g.rows.push(e);
-		}
-		return groups;
-	});
-
-	/** The row titled `key` in the tab on screen, found by its text: every row snippet marks itself. */
-	function findRow(key: TranslationKey): HTMLElement | null {
-		if (!pane) return null;
-		const text = t(key);
-		const walk = document.createTreeWalker(pane, NodeFilter.SHOW_TEXT);
-		for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-			if (n.nodeValue?.trim() !== text) continue;
-			const row = n.parentElement?.closest<HTMLElement>('[data-setting-row]');
-			if (row) return row;
-		}
-		return null;
-	}
-
-	// A row behind a switch that is off lands on the switch. One colour fade on one element, so
-	// nothing the scrolling-list rules object to. The accent is resolved first: a var() inside a
-	// Web Animations keyframe is not something to count on in every engine here.
-	async function openResult(e: SettingEntry) {
-		query = '';
-		tab = e.tab;
-		await tick();
-		const row = findRow(e.title) ?? (e.under ? findRow(e.under) : null);
-		if (!row) return;
-		row.scrollIntoView({ block: 'center', behavior: 'smooth' });
-		const accent = getComputedStyle(row).getPropertyValue('--primary').trim();
-		const lit = {
-			backgroundColor: `color-mix(in oklab, ${accent} 16%, transparent)`,
-			boxShadow: `inset 0 0 0 1px ${accent}`
-		};
-		row.animate(
-			[lit, { ...lit, offset: 0.55 }, { backgroundColor: 'transparent', boxShadow: 'inset 0 0 0 1px transparent' }],
-			{ duration: 1800, easing: 'ease-out' }
-		);
-	}
-
-	function onSearchKey(e: KeyboardEvent) {
-		const top = results[0]?.rows[0];
-		if (e.key === 'Enter' && top) {
-			e.preventDefault();
-			openResult(top);
-		}
-	}
-
-	// "/" puts the cursor in the search, as on most sites. Not Ctrl+F: that is next track here.
-	function onDialogKey(e: KeyboardEvent) {
-		if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
-		if ((e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return;
-		e.preventDefault();
-		searchInput?.focus();
-	}
 
 	const QUALITIES = [
 		{ id: 'LOW', key: 'settings.playback.quality_low' },
@@ -617,6 +475,11 @@
 		await api.setSetting('lyrics_prefer_words', settings.lyrics_prefer_words);
 	}
 
+	async function setLyricsNowPlaying(on: boolean) {
+		settings.lyrics_in_now_playing = on ? 'true' : 'false';
+		await api.setSetting('lyrics_in_now_playing', settings.lyrics_in_now_playing);
+	}
+
 	async function setHideVideos(on: boolean) {
 		settings.hide_videos = on ? 'true' : 'false';
 		await api.setSetting('hide_videos', settings.hide_videos);
@@ -625,11 +488,6 @@
 	async function setPreventDuplicates(on: boolean) {
 		settings.prevent_duplicates = on ? 'true' : 'false';
 		await api.setSetting('prevent_duplicates', settings.prevent_duplicates);
-	}
-
-	async function setAutoPause(on: boolean) {
-		settings.auto_pause_other_audio = on ? 'true' : 'false';
-		await api.setSetting('auto_pause_other_audio', settings.auto_pause_other_audio);
 	}
 
 	async function setStickyShuffle(on: boolean) {
@@ -729,7 +587,6 @@
 			toast.success(t('toasts.caches_cleared'));
 		} finally {
 			clearing = false;
-			loadStorage();
 		}
 	}
 </script>
@@ -739,8 +596,6 @@
 {#snippet row(o: {
 	title: string;
 	desc?: string;
-	/** A legend swatch before the title (the storage bar). */
-	dot?: string;
 	badge?: string;
 	/** After the title and badge, for a small info affordance that belongs to the title. */
 	extra?: Snippet;
@@ -748,13 +603,10 @@
 	below?: Snippet;
 	tall?: boolean;
 })}
-	<div data-setting-row class="px-4 py-3.5">
+	<div class="px-4 py-3.5">
 		<div class="flex {o.tall ? 'items-start' : 'items-center'} justify-between gap-6">
 			<div class="min-w-0">
 				<div class="flex items-center gap-2">
-					{#if o.dot}
-						<span class="size-2 shrink-0 rounded-full" style:background={o.dot}></span>
-					{/if}
 					<span class="text-sm font-medium">{o.title}</span>
 					{#if o.badge}
 						<span
@@ -779,184 +631,60 @@
 	</div>
 {/snippet}
 
-<!-- A result's title with the first word of the query marked. Only where lowercasing kept the
-     length, or the slice would land off by a letter. -->
-{#snippet marked(text: string)}
-	{@const i = text.length === text.toLowerCase().length ? text.toLowerCase().indexOf(firstTerm) : -1}
-	{#if i < 0}{text}{:else}{text.slice(0, i)}<mark class="rounded-[3px] bg-primary/25 text-foreground"
-			>{text.slice(i, i + firstTerm.length)}</mark
-		>{text.slice(i + firstTerm.length)}{/if}
-{/snippet}
-
 <Dialog.Root bind:open={ui.settingsOpen}>
 	<!-- The Discord, Scrobbling and Appearance tabs put their live preview *beside* the controls rather than
 	     under them, so they need the extra width; every other tab reads better narrow. Deliberately not animated:
 	     transitioning the width relayouts the whole modal every frame, and WebKitGTK is the webview
 	     that would pay for it. -->
+	<!-- One scroll container (iOS): sticky chrome, body flows — avoids nested flex overflow bugs. -->
 	<Dialog.Content
-		onkeydown={onDialogKey}
-		onEscapeKeydown={(e) => {
-			// The first Esc clears a search, the next one closes.
-			if (query) {
-				e.preventDefault();
-				query = '';
-			}
-		}}
-		class="gap-0 overflow-hidden p-0 {tab === 'discord' || tab === 'scrobbling' || tab === 'themes' ? 'sm:max-w-5xl' : tab === 'hotkeys' ? 'sm:max-w-4xl' : 'sm:max-w-3xl'}"
+		showCloseButton={false}
+		overlayClass="bottom-[calc(var(--tabbar-h)+max(0.15rem,env(safe-area-inset-bottom)))]"
+		class="h-dvh max-h-dvh w-screen max-w-none gap-0 overflow-y-auto overscroll-contain rounded-none border-0 p-0 [-webkit-overflow-scrolling:touch]"
+		style="display:block;height:calc(100dvh - var(--tabbar-h) - max(0.15rem, env(safe-area-inset-bottom)));max-height:calc(100dvh - var(--tabbar-h) - max(0.15rem, env(safe-area-inset-bottom)));width:100vw;max-width:none;box-sizing:border-box;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);overflow-y:auto;-webkit-overflow-scrolling:touch;align-self:flex-start"
 	>
 		<Dialog.Description class="sr-only">{t('settings.title')}</Dialog.Description>
 
-		<div class="flex min-w-0 h-[min(38rem,80vh)]">
-			<!-- Tab rail -->
-			<nav data-settings-nav class="flex w-52 shrink-0 flex-col border-r bg-muted/40 p-3">
-				<Dialog.Title class="px-3 pt-1 pb-4 font-heading text-base font-semibold">
+		<nav
+			data-settings-nav
+			class="sticky top-0 z-10 border-b bg-popover/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl short:flex short:items-center short:gap-2 short:px-4 short:pt-0"
+		>
+			<div class="flex items-center justify-between pr-4 short:contents">
+				<Dialog.Title class="px-4 pb-2 pt-3 font-heading text-lg font-semibold short:order-1 short:px-0 short:py-2">
 					{t('settings.title')}
 				</Dialog.Title>
-				<div class="relative mb-2.5">
-					<span class="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted-foreground">
-						<HugeiconsIcon icon={Search01Icon} size={15} strokeWidth={2} />
-					</span>
-					<Input
-						bind:ref={searchInput}
-						bind:value={query}
-						onkeydown={onSearchKey}
-						placeholder={t('settings.search.placeholder')}
-						aria-label={t('settings.search.placeholder')}
-						autocomplete="off"
-						spellcheck={false}
-						class="h-8 rounded-lg pr-7 pl-8 text-[13px] md:text-[13px]"
-					/>
-					{#if !query}
-						<span class="pointer-events-none absolute inset-y-0 right-2 flex items-center">
-							<kbd class="rounded border px-1 font-mono text-[10px] leading-4 text-muted-foreground">/</kbd>
-						</span>
-					{/if}
-				</div>
-				<div class="flex flex-col gap-0.5">
-					{#each TABS as tb (tb.id)}
-						{@const active = !searching && tab === tb.id}
-						<button
-							onclick={() => {
-								tab = tb.id;
-								query = '';
-							}}
-							aria-current={active}
-							class="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors {active
-								? 'bg-background text-foreground shadow-sm ring-1 ring-border/70'
-								: 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground'}"
-						>
-							<HugeiconsIcon
-								icon={tb.icon}
-								size={17}
-								strokeWidth={2}
-								class={active ? 'text-primary' : ''}
-							/>
-							<span class="truncate">{tb.label}</span>
-							{#if tb.id === 'contributing' && limusic.unreadNotes > 0}
-								<span class="ml-auto size-2 shrink-0 rounded-full bg-primary" aria-label={t('limusic.notes_unread')}></span>
-							{/if}
-						</button>
-					{/each}
-				</div>
-				{#if version}
-					<span class="mt-auto px-3 pb-1 text-[11px] text-muted-foreground">v{version}</span>
-				{/if}
-			</nav>
+				<!-- Mobile has no titlebar, so this is the only way to sign in / switch / sign out. -->
+				{#if flags.sign_in || auth.account?.signedIn}<div class="flex h-9 items-center short:order-3"><AccountMenu /></div>{/if}
+			</div>
+			<div class="rail flex gap-1.5 overflow-x-auto px-3 pb-3 short:order-2 short:min-w-0 short:flex-1 short:py-1.5">
+				{#each TABS as tb (tb.id)}
+					<button
+						onclick={() => (tab = tb.id)}
+						aria-current={tab === tb.id}
+						class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium transition-colors {tab ===
+						tb.id
+							? 'bg-primary text-primary-foreground'
+							: 'bg-foreground/5 text-muted-foreground'}"
+					>
+						<HugeiconsIcon icon={tb.icon} size={16} strokeWidth={2} />
+						<span class="whitespace-nowrap">{tb.label}</span>
+					</button>
+				{/each}
+			</div>
+			<header data-settings-header class="flex flex-col justify-center border-t px-4 py-2.5 short:hidden">
+				<h2 class="text-sm font-semibold">{currentTab.label}</h2>
+				<p class="truncate text-xs text-muted-foreground">{currentTab.hint}</p>
+			</header>
+		</nav>
 
-			<!-- Content pane. min-w-0: a flex child's min-width is auto, so without it one wide row
-			     (a long font name, a long path) widens the pane and pushes every tab off the modal. -->
-			<div bind:this={pane} class="flex min-w-0 flex-1 flex-col">
-				<!-- h-14 also keeps the dialog's close button clear of the first row. -->
-				<header
-					data-settings-header
-					class="flex h-14 shrink-0 flex-col justify-center border-b px-6 pr-14"
-				>
-					<h2 class="text-sm font-semibold">{searching ? t('common.search') : currentTab.label}</h2>
-					<p class="truncate text-xs text-muted-foreground">
-						{searching ? t('settings.search.hint') : currentTab.hint}
-					</p>
-				</header>
-
-				{#if searching}
-					<!-- No hover transition: these rows scroll (docs/UI-PERFORMANCE.md). -->
-					<div class="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
-						{#each results as g (g.tab.id)}
-							<section class={GROUP}>
-								<h3 class={LABEL}>{g.tab.label}</h3>
-								<div data-settings-card class={CARD}>
-									{#each g.rows as e (e.title)}
-										<button
-											type="button"
-											onclick={() => openResult(e)}
-											class="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left outline-none hover:bg-foreground/5 focus-visible:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
-										>
-											<span class="min-w-0 flex-1">
-												<span class="block text-sm font-medium">{@render marked(t(e.title))}</span>
-												{#if e.desc}
-													<span class="mt-0.5 block truncate text-xs text-muted-foreground">{t(e.desc)}</span>
-												{/if}
-												{#if e.under}
-													<span class="mt-0.5 block text-xs text-muted-foreground">
-														{t('settings.search.shown_when', { setting: t(e.under) })}
-													</span>
-												{/if}
-											</span>
-											{#if e.section}
-												<span class="shrink-0 text-xs text-muted-foreground">{t(e.section)}</span>
-											{/if}
-											<HugeiconsIcon
-												icon={ArrowRight01Icon}
-												size={14}
-												strokeWidth={2}
-												class="shrink-0 text-muted-foreground"
-											/>
-										</button>
-									{/each}
-								</div>
-							</section>
-						{:else}
-							<div class="py-16 text-center">
-								<p class="text-sm font-medium">{t('settings.search.empty', { query: query.trim() })}</p>
-								<p class="mt-1.5 text-xs text-muted-foreground">{t('settings.search.empty_hint')}</p>
-							</div>
-						{/each}
-					</div>
-				{/if}
-				<!-- Hidden, not unmounted, while a search shows: Esc brings the tab back as it was, an
-				     unsaved edit in it included. -->
-				<div class={searching ? 'hidden' : 'contents'}>
-				{#if loaded && tab === 'discord'}
-					<DiscordSettings {settings} />
-				{:else if loaded && tab === 'scrobbling'}
-					<ScrobbleSettings {settings} />
-				{:else if tab === 'devices'}
-					<DevicesSettings />
-				{:else if tab === 'themes'}
-					<AppearanceSettings />
-				{:else}
-				<!-- relative: an absolute child (the lyrics sources' sr-only live region) would otherwise
-				     be laid out against the dialog, outside this pane, and make the overflow-hidden dialog
-				     scrollable. scrollIntoView then scrolls the dialog too and clips its rail (#406). -->
-				<div class="relative min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
+		<div class="mx-auto px-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] short:max-w-3xl short:py-3">
+			{#if tab === 'themes'}
+				<AppearanceSettings />
+			{:else}
+				<div class="relative">
 					{#if !loaded}
 						<p class="text-sm text-muted-foreground">{t('common.loading')}</p>
 					{:else if tab === 'general'}
-						<!-- The shortcuts list has no other entry point in the chrome. Closing settings
-						     first: two stacked dialogs would trap focus in the wrong one. -->
-						<button
-							type="button"
-							class="mb-5 inline-flex items-center gap-2 rounded-full border bg-muted/50 px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-							onclick={() => {
-								ui.settingsOpen = false;
-								ui.shortcutsOpen = true;
-							}}
-						>
-							<HugeiconsIcon icon={KeyboardIcon} class="h-3.5 w-3.5" />
-							<span
-								>{shortcutsHint[0]}<kbd class="font-mono font-medium">{HELP_COMBO}</kbd>{shortcutsHint[1] ??
-									''}</span
-							>
-						</button>
 						<section class={GROUP}>
 							<h3 class={LABEL}>{t('settings.sections.language')}</h3>
 							<div data-settings-card class={CARD}>
@@ -982,46 +710,20 @@
 							<h3 class={LABEL}>{t('settings.sections.system')}</h3>
 							<div data-settings-card class={CARD}>
 								{@render row({
-									title: t('settings.general.close_to_tray'),
-									desc: t('settings.general.close_to_tray_hint'),
-									control: traySwitch
-								})}
-								{@render row({
-									title: t('settings.general.track_notifications'),
-									desc: t('settings.general.track_notifications_hint'),
-									control: trackNotificationsSwitch
-								})}
-								{#if trackNotificationsOn}
-									{@render row({
-										title: t('settings.general.track_notifications_focused'),
-										desc: t('settings.general.track_notifications_focused_hint'),
-										control: trackNotificationsFocusedSwitch
-									})}
-								{/if}
-								{@render row({
 									title: t('settings.general.play_on_start'),
 									desc: t('settings.general.play_on_start_hint'),
 									control: playOnStartSwitch
 								})}
+							</div>
+						</section>
+						<section class={GROUP}>
+							<h3 class={LABEL}>{t('settings.sections.storage')}</h3>
+							<div data-settings-card class={CARD}>
 								{@render row({
-									title: t('settings.general.autostart'),
-									desc: t('settings.general.autostart_hint'),
-									control: autostartSwitch
+									title: t('settings.data.clear_cache'),
+									desc: t('settings.data.clear_cache_hint'),
+									control: clearButton
 								})}
-								{#if autostartOn}
-									{@render row({
-										title: t('settings.general.start_minimized'),
-										desc: t('settings.general.start_minimized_hint'),
-										control: startMinimizedSwitch
-									})}
-								{/if}
-								{#if !systemTitlebarFixed}
-									{@render row({
-										title: t('settings.general.system_titlebar'),
-										desc: t('settings.general.system_titlebar_hint'),
-										control: systemTitlebarSwitch
-									})}
-								{/if}
 							</div>
 						</section>
 					{:else if tab === 'playback'}
@@ -1040,16 +742,11 @@
 									tall: true
 								})}
 								{@render row({
-									title: t('settings.playback.autoplay'),
-									desc: t('settings.playback.autoplay_hint'),
-									control: autoplaySwitch
-								})}
-								{@render row({
 									title: t('settings.playback.crossfade'),
-									badge: t('settings.themes.experimental'),
 									desc: crossfadeSuspended
 										? t('settings.playback.crossfade_lt_paused')
 										: t('settings.playback.crossfade_hint'),
+									extra: crossfadeBadge,
 									control: crossfadeSwitch,
 									tall: true
 								})}
@@ -1057,70 +754,13 @@
 									{@render row({
 										title: t('settings.playback.crossfade_duration'),
 										desc: t('settings.playback.crossfade_duration_hint'),
-										control: crossfadeSlider,
-										tall: true
+										control: crossfadeSlider
 									})}
 								{/if}
 								{@render row({
-									title: t('settings.playback.prevent_duplicates'),
-									desc: t('settings.playback.prevent_duplicates_hint'),
-									control: dupSwitch,
-									tall: true
-								})}
-								<!-- there is no media watcher on macOS, so the setting isn't offered there -->
-								{#if !IS_MAC}
-									{@render row({
-										title: t('settings.playback.auto_pause_other_audio'),
-										desc: t('settings.playback.auto_pause_other_audio_hint'),
-										control: autoPauseSwitch,
-										tall: true
-									})}
-								{/if}
-								{@render row({
-									title: t('settings.playback.sticky_shuffle'),
-									desc: t('settings.playback.sticky_shuffle_hint'),
-									control: stickyShuffleSwitch,
-									tall: true
-								})}
-								{@render row({
-									title: t('settings.playback.shuffle_whole_queue'),
-									desc: t('settings.playback.shuffle_whole_queue_hint'),
-									control: shuffleWholeSwitch,
-									tall: true
-								})}
-							</div>
-						</section>
-						<section class={GROUP}>
-							<h3 class={LABEL}>{t('settings.sections.video')}</h3>
-							<div data-settings-card class={CARD}>
-								{@render row({
-									title: t('settings.playback.music_videos'),
-									badge: t('settings.themes.experimental'),
-									desc: t('settings.playback.music_videos_hint'),
-									control: musicVideoSwitch,
-									tall: true
-								})}
-								{#if musicVideosOn}
-									{@render row({
-										title: t('settings.playback.videos_first'),
-										desc: t('settings.playback.videos_first_hint'),
-										control: videosFirstSwitch,
-										tall: true
-									})}
-									{@render row({
-										title: t('settings.playback.ambient_light'),
-										badge: t('settings.themes.experimental'),
-										desc: t('settings.playback.ambient_light_hint'),
-										extra: ambientGpu,
-										control: ambientSwitch,
-										tall: true
-									})}
-								{/if}
-								{@render row({
-									title: t('settings.playback.hide_videos'),
-									desc: t('settings.playback.hide_videos_hint'),
-									control: hideVideoSwitch,
-									tall: true
+									title: t('settings.playback.autoplay'),
+									desc: t('settings.playback.autoplay_hint'),
+									control: autoplaySwitch
 								})}
 							</div>
 						</section>
@@ -1147,252 +787,19 @@
 									control: preferWordsSwitch,
 									tall: true
 								})}
-							</div>
-						</section>
-						<section class={GROUP} id="settings-karaoke">
-							<h3 class="{LABEL} flex items-center gap-2">
-								{t('karaoke.settings.title')}
-								<ExperimentalBadge tooltip={t('karaoke.experimental_tooltip')} />
-							</h3>
-							<div class={CARD}>
-								{@render row({
-									title: t('karaoke.settings.model'),
-									desc: t('karaoke.settings.model_desc'),
-									control: karaokeModelControl,
-									below: karaokeModelBelow,
-									tall: true
-								})}
-								{@render row({
-									title: t('karaoke.settings.cache_limit'),
-									desc: t('karaoke.settings.cache_limit_desc'),
-									control: karaokeCacheLimitControl
-								})}
-								{@render row({
-									title: t('karaoke.settings.cache_used'),
-									desc: t('karaoke.settings.cache_used_desc'),
-									control: karaokeCacheUsedControl
-								})}
-								<!-- Only where there is a graphics card path. Auto only where it can judge the card
-								     (Windows); elsewhere the card is opt-in and the text says so. -->
-								{#if karaokeAvailability.gpuSupported}
+								{#if isIos}
 									{@render row({
-										title: t('karaoke.settings.device'),
-										desc: karaokeAvailability.autoSupported
-											? t('karaoke.settings.device_desc')
-											: t('karaoke.settings.device_desc_opt_in'),
-										control: karaokeDeviceControl
-									})}
-								{/if}
-								{@render row({
-									title: t('karaoke.settings.status'),
-									desc: t('karaoke.settings.status_desc'),
-									control: karaokeStatusControl
-								})}
-								{@render row({
-									title: t('karaoke.settings.credit'),
-									desc: t('karaoke.consent.credit'),
-									control: karaokeCreditControl
-								})}
-							</div>
-						</section>
-						<section class={GROUP}>
-							<h3 class={LABEL}>{t('settings.sections.advanced')}</h3>
-							<div data-settings-card class={CARD}>
-								{@render row({ title: t('settings.general.stream_clients'), below: clientList })}
-							</div>
-						</section>
-					{:else if tab === 'contributing'}
-						<!-- Limusic Lyrics: who you are there, and how lyrics get added. Its own tab: as a
-						     section at the bottom of Playback nobody found it. -->
-						<section class={GROUP}>
-							<h3 class={LABEL}>{t('limusic.account')}</h3>
-							<LimusicAccountSettings />
-						</section>
-						<LimusicNotes group={GROUP} label={LABEL} />
-						<section class={GROUP}>
-							<h3 class={LABEL}>{t('limusic.how_title')}</h3>
-							<div data-settings-card class={CARD}>
-								{#each [{ title: t('limusic.how_open'), hint: t('limusic.how_open_hint'), icon: MusicNote01Icon }, { title: t('lyrics_editor.how_tap'), hint: t('lyrics_editor.how_tap_hint'), icon: Tap01Icon }, { title: t('lyrics_editor.how_send'), hint: t('lyrics_editor.how_send_hint'), icon: SentIcon }] as h (h.title)}
-									<div class="flex items-center gap-3.5 px-4 py-3">
-										<span class="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-muted">
-											<HugeiconsIcon icon={h.icon} class="size-[18px]" />
-										</span>
-										<div class="min-w-0">
-											<p class="text-sm font-medium">{h.title}</p>
-											<p class="text-xs text-muted-foreground">{h.hint}</p>
-										</div>
-									</div>
-								{/each}
-								<div class="flex flex-wrap items-center gap-3 px-4 py-3">
-									<p class="min-w-40 flex-1 text-xs text-muted-foreground">{t('limusic.open_editor_hint')}</p>
-									<Button
-										size="sm"
-										onclick={() => {
-											ui.settingsOpen = false;
-											goto('/lyrics-editor');
-										}}
-									>
-										{t('limusic.open_editor')}
-									</Button>
-								</div>
-							</div>
-						</section>
-					{:else if tab === 'hotkeys'}
-						<GlobalHotkeysSettings />
-					{:else if tab === 'data'}
-						<section class={GROUP}>
-							<h3 class={LABEL}>{t('settings.sections.network')}</h3>
-							<div data-settings-card class={CARD}>
-								{@render row({
-									title: t('settings.general.proxy'),
-									desc: t('settings.general.proxy_hint'),
-									below: proxyForm
-								})}
-							</div>
-						</section>
-						<section class={GROUP}>
-							<h3 class={LABEL}>{t('settings.sections.storage')}</h3>
-							<div data-settings-card class={CARD}>
-								{@render row({
-									title: t('settings.data.used'),
-									desc: t('settings.data.used_hint'),
-									control: usageTotalText,
-									below: usageBar
-								})}
-								{#each STORAGE as s (s.id)}
-									<!-- The action rides next to the title at its height, so every size stays in one column. -->
-									{#snippet action()}
-										{#if s.id === 'audio'}
-											{@render clearButton()}
-										{:else if s.id === 'karaoke'}
-											{@render karaokeClearButton(true)}
-										{:else if s.id === 'models'}
-											<Button variant="outline" size="xs" class="h-5 px-2" onclick={showKaraokeSettings}>
-												{t('settings.data.manage')}
-											</Button>
-										{/if}
-									{/snippet}
-									{#snippet size()}
-										<span class="text-xs text-muted-foreground tabular-nums">
-											{usage ? formatCacheSize(usage[s.id]) : '…'}
-										</span>
-									{/snippet}
-									{@render row({
-										title: t(`settings.data.${s.id}`),
-										desc: t(s.hint),
-										dot: s.color,
-										extra: action,
-										control: size,
-										tall: true
-									})}
-								{/each}
-							</div>
-						</section>
-					{:else if tab === 'about'}
-						<div
-							class="mb-7 rounded-xl border bg-gradient-to-br from-primary/8 to-transparent px-4 py-4"
-						>
-							<div class="flex items-center gap-2">
-								<span class="font-heading text-lg font-bold">Limusic</span>
-								{#if version}
-									<span
-										class="rounded-full bg-primary/12 px-2 py-0.5 text-[11px] font-semibold text-primary"
-									>
-										v{version}
-									</span>
-								{/if}
-							</div>
-							<p class="mt-1.5 max-w-prose text-xs leading-relaxed text-muted-foreground">
-								{t('settings.about.description')}
-							</p>
-						</div>
-
-						<section class={GROUP}>
-							<h3 class={LABEL}>{t('settings.sections.support')}</h3>
-							<div data-settings-card class={CARD}>
-								{@render row({
-									title: t('settings.about.discord'),
-									desc: t('settings.about.discord_hint'),
-									control: discordButton,
-									tall: true
-								})}
-								{@render row({
-									title: t('settings.about.kofi'),
-									desc: t('settings.about.kofi_hint'),
-									control: kofiButton,
-									tall: true
-								})}
-							</div>
-						</section>
-
-						<section class={GROUP}>
-							<h3 class={LABEL}>{t('settings.sections.updates')}</h3>
-							<div data-settings-card class={CARD}>
-								{@render row({
-									title: t('settings.about.check_updates'),
-									desc: updateState.available && !updateState.canInstall
-										? `${availableMessage(updateState.available)} ${t('settings.about.update_packaged')}`
-										: updateState.available
-											? availableMessage(updateState.available)
-											: t('settings.about.up_to_date'),
-									control: updateButton,
-									below: updateResult && !updateState.available ? updateAlert : undefined
-								})}
-								{@render row({
-									title: t('settings.general.update_banner'),
-									desc: t('settings.general.update_banner_hint'),
-									control: bannerSwitch,
-									tall: true
-								})}
-								{#if betaAvailable}
-									{@render row({
-										title: t('settings.about.beta'),
-										desc: t('settings.about.beta_hint'),
-										control: betaSwitch,
+										title: t('settings.playback.lyrics_in_now_playing'),
+										desc: t('settings.playback.lyrics_in_now_playing_hint'),
+										control: lyricsNowPlayingSwitch,
 										tall: true
 									})}
 								{/if}
-							</div>
-						</section>
-
-						<section class={GROUP}>
-							<h3 class={LABEL}>{t('settings.sections.report')}</h3>
-							<div data-settings-card class={CARD}>
-								{@render row({
-									title: t('settings.about.diagnostics'),
-									desc: t('settings.about.diagnostics_hint'),
-									control: copyDiagButton,
-									tall: true,
-									below: diagError ? diagAlert : undefined
-								})}
-								{@render row({
-									title: t('settings.about.diagnostics_save'),
-									desc: t('settings.about.diagnostics_save_hint'),
-									control: saveDiagButton
-								})}
-								{@render row({
-									title: t('settings.about.report_issue'),
-									desc: t('settings.about.report_issue_hint'),
-									control: reportButton
-								})}
-							</div>
-						</section>
-
-						<section class={GROUP}>
-							<h3 class={LABEL}>{t('settings.sections.whats_new')}</h3>
-							<div data-settings-card class={CARD}>
-								{@render row({
-									title: t('settings.about.changelog'),
-									desc: t('settings.about.version').replace('{version}', version),
-									below: changelog
-								})}
 							</div>
 						</section>
 					{/if}
 				</div>
-				{/if}
-				</div>
-			</div>
+			{/if}
 		</div>
 	</Dialog.Content>
 </Dialog.Root>
@@ -1447,6 +854,7 @@
 	/>{/snippet}
 {#snippet autoplaySwitch()}<Switch checked={prefs.autoplay} onCheckedChange={setAutoplay} />{/snippet}
 
+{#snippet crossfadeBadge()}<ExperimentalBadge />{/snippet}
 {#snippet crossfadeSwitch()}<Switch checked={crossfadeOn} onCheckedChange={setCrossfade} />{/snippet}
 
 {#snippet crossfadeSlider()}
@@ -1468,10 +876,6 @@
 {#snippet dupSwitch()}<Switch
 		checked={preventDuplicatesOn}
 		onCheckedChange={setPreventDuplicates}
-	/>{/snippet}
-{#snippet autoPauseSwitch()}<Switch
-		checked={autoPauseOn}
-		onCheckedChange={setAutoPause}
 	/>{/snippet}
 {#snippet stickyShuffleSwitch()}<Switch
 		checked={stickyShuffleOn}
@@ -1520,6 +924,7 @@
 	</Popover.Root>
 {/snippet}
 {#snippet preferWordsSwitch()}<Switch checked={preferWordsOn} onCheckedChange={setPreferWords} />{/snippet}
+{#snippet lyricsNowPlayingSwitch()}<Switch checked={lyricsNowPlayingOn} onCheckedChange={setLyricsNowPlaying} />{/snippet}
 {#snippet hideVideoSwitch()}<Switch checked={hideVideosOn} onCheckedChange={setHideVideos} />{/snippet}
 {#snippet bannerSwitch()}<Switch checked={updateBannerOn} onCheckedChange={setUpdateBanner} />{/snippet}
 {#snippet betaSwitch()}<Switch checked={betaOn} onCheckedChange={setBeta} />{/snippet}
@@ -1545,7 +950,7 @@
 
 {#snippet clientList()}
 	<p class="mb-3 max-w-prose text-xs leading-relaxed text-muted-foreground">
-		{t('settings.general.stream_clients_hint', { var: 'LIMUSIC_DISABLED_CLIENTS' })}
+		{t('settings.general.stream_clients_hint', { var: 'REMUZIK_DISABLED_CLIENTS' })}
 	</p>
 	<div class="flex flex-col gap-2">
 		{#each clients as name (name)}
@@ -1614,28 +1019,9 @@
 {/snippet}
 
 {#snippet clearButton()}
-	<Button variant="outline" size="xs" class="h-5 px-2" onclick={doClearCaches} disabled={clearing}>
+	<Button variant="destructive" size="sm" onclick={doClearCaches} disabled={clearing}>
 		{clearing ? t('common.loading') : t('settings.data.clear_cache_button')}
 	</Button>
-{/snippet}
-
-{#snippet usageTotalText()}
-	<span class="text-sm font-medium tabular-nums">{usage ? formatCacheSize(usageTotal) : '…'}</span>
-{/snippet}
-
-<!-- One segment per kind, sized by its share; the rows below are its legend. -->
-{#snippet usageBar()}
-	<div class="flex h-2 gap-0.5 overflow-hidden rounded-full {usage ? '' : 'bg-muted'}">
-		{#each STORAGE as s (s.id)}
-			{#if usage && usageTotal > 0 && usage[s.id] > 0}
-				<div
-					class="min-w-1 basis-0"
-					style:flex-grow={usage[s.id] / usageTotal}
-					style:background={s.color}
-				></div>
-			{/if}
-		{/each}
-	</div>
 {/snippet}
 
 {#snippet copyDiagButton()}
@@ -1652,13 +1038,6 @@
 
 {#snippet reportButton()}
 	<Button size="sm" onclick={openBugForm}>{t('settings.about.report_issue_button')}</Button>
-{/snippet}
-
-{#snippet discordButton()}
-	<Button variant="secondary" size="sm" onclick={() => api.openExternal(api.DISCORD_URL)}>
-		<HugeiconsIcon icon={DiscordIcon} size={15} strokeWidth={1.8} />
-		{t('settings.about.discord_button')}
-	</Button>
 {/snippet}
 
 {#snippet kofiButton()}
@@ -1834,17 +1213,12 @@
 		<span class="text-xs text-muted-foreground">
 			{formatCacheSize(karaokeCacheBytes)}
 		</span>
-		{@render karaokeClearButton()}
+		<Button
+			variant={clearCacheConfirm ? 'destructive' : 'outline'}
+			size="sm"
+			onclick={clearKaraokeCache}
+		>
+			{clearCacheConfirm ? t('karaoke.settings.clear_confirm') : t('karaoke.settings.clear')}
+		</Button>
 	</div>
-{/snippet}
-
-{#snippet karaokeClearButton(small = false)}
-	<Button
-		variant={clearCacheConfirm ? 'destructive' : 'outline'}
-		size={small ? 'xs' : 'sm'}
-		class={small ? 'h-5 px-2' : ''}
-		onclick={clearKaraokeCache}
-	>
-		{clearCacheConfirm ? t('karaoke.settings.clear_confirm') : t('karaoke.settings.clear')}
-	</Button>
 {/snippet}

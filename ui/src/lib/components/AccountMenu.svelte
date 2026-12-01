@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flags } from '$lib/flags.svelte';
 	// Account control for the titlebar (context/15) — moved out of the sidebar so sign-in lives in the
 	// top bar. Its own component because Titlebar.svelte already uses a single shared mx/my/menuOpen
 	// for the Last.fm menu; a second menu in that file would fight over them.
@@ -30,7 +31,7 @@
 	let removing = $state<api.SavedAccount | null>(null);
 	let confirmOpen = $state(false);
 	// The active account already has the block above it; listing it again just repeats itself.
-	const others = $derived(accounts.filter((a) => !a.active));
+	const others = $derived(flags.sign_in ? accounts.filter((a) => !a.active) : []);
 
 	/**
 	 * Right-anchored under the trigger, like the Last.fm menu next to it. The saved-account list
@@ -223,10 +224,12 @@
 			<!-- justify-start on all three: centred content puts each icon at a different x, because
 			     the labels are different widths. Left-aligned, the icons share a column and so do
 			     the labels, lining up with the saved-account rows above. -->
-			<Button variant="outline" size="sm" class="mb-2 w-full justify-start gap-2" onclick={addAccount}>
-				<HugeiconsIcon icon={Add01Icon} class="size-5 shrink-0" />
-				{t('nav.add_account')}
-			</Button>
+			{#if flags.sign_in}
+				<Button variant="outline" size="sm" class="mb-2 w-full justify-start gap-2" onclick={addAccount}>
+					<HugeiconsIcon icon={Add01Icon} class="size-5 shrink-0" />
+					{t('nav.add_account')}
+				</Button>
+			{/if}
 			<!-- Always offered, never gated on a stored "you have one channel": that answer comes from
 			     a single accounts_list call at sign-in, and when it fails the switcher used to vanish
 			     for good. The picker fetches the list live and shows its own error. -->
@@ -238,7 +241,7 @@
 				<HugeiconsIcon icon={Logout01Icon} class="size-5 shrink-0" />
 				{t('nav.sign_out')}
 			</Button>
-		{:else}
+		{:else if flags.sign_in}
 			{#if others.length === 0}
 				<p class="text-sm font-medium">{t('nav.sign_in')}</p>
 				<p class="mt-1 text-xs text-muted-foreground">

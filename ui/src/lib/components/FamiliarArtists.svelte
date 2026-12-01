@@ -164,7 +164,7 @@
 {#if loading ? ids.length >= MIN : artists.length >= MIN}
 	<section>
 		<SectionHeading title={t('home.familiar_artists')} icon={UserStar01Icon} />
-		<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+		<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 short:grid-cols-6 short:gap-2">
 			{#if loading}
 				{#each Array(Math.min(ids.length, COUNT)) as _, i (i)}
 					<Skeleton class="aspect-[4/5] w-full rounded-2xl" />

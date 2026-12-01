@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { flags } from '$lib/flags.svelte';
+	import { parallax } from '$lib/gestures';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { HugeiconsIcon } from '@hugeicons/svelte';
@@ -15,7 +17,7 @@
 		BookmarkCheck02Icon,
 		ArrowRight01Icon
 	} from '@hugeicons/core-free-icons';
-	import LimusicLoader from '$lib/components/LimusicLoader.svelte';
+	import ReMuzikLoader from '$lib/components/ReMuzikLoader.svelte';
 	import TrackRow from '$lib/components/TrackRow.svelte';
 	import ErrorState from '$lib/components/ErrorState.svelte';
 	import Shelf from '$lib/components/Shelf.svelte';
@@ -36,7 +38,7 @@
 		toggleSaved
 	} from '$lib/player.svelte';
 	import { getCached, putCached } from '$lib/pagecache';
-	import { anchorMenu, fitMenu, NO_ANCHOR } from '$lib/menu';
+	import { anchorMenu, fitMenu, NO_ANCHOR, toPageBar } from '$lib/menu';
 	import { t } from '$lib/i18n.svelte';
 
 	let artist = $state<ArtistPage | null>(null);
@@ -180,22 +182,37 @@
 </script>
 
 {#if loading}
-	<div class="flex h-full items-center justify-center"><LimusicLoader /></div>
+	<div class="flex h-full items-center justify-center"><ReMuzikLoader /></div>
 {:else if error}
 	<div class="p-6"><ErrorState message={error} onRetry={() => load(id)} /></div>
 {:else if artist}
+	<!-- Top-right of the navigation bar, opposite the layout's back button (see `toPageBar`). -->
+	<div class="contents" {@attach toPageBar}>
+		<button
+			type="button"
+			onclick={openMenu}
+			aria-label={t('common.more')}
+			class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-background/60 text-foreground shadow-md ring-1 ring-foreground/10 backdrop-blur-md active:scale-95"
+		>
+			<HugeiconsIcon icon={MoreVerticalIcon} class="h-5 w-5" />
+		</button>
+	</div>
 	<!-- Hero -->
-	<div class="content-in relative flex min-h-[45vh] flex-col justify-end overflow-hidden">
-		{#if artist.thumbnail}
-			<img src={artist.thumbnail} alt="" class="absolute inset-0 h-full w-full object-cover" />
-		{/if}
-		<div
-			class="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-background/10"
-		></div>
-		<div class="relative max-w-3xl p-8">
-			<h1 class="font-heading text-5xl font-bold tracking-tight drop-shadow-lg">{artist.name}</h1>
+	<div class="content-in relative flex min-h-[45vh] flex-col justify-end short:min-h-0" style="margin-top: calc(-1 * env(safe-area-inset-top)); padding-top: env(safe-area-inset-top)">
+		<!-- One layer for the picture and its fade, clipped on its own so the header does not have to be:
+		     that is what lets it be pinned to the top edge when the page is pulled down. -->
+		<div class="pointer-events-none absolute inset-0 overflow-hidden" data-bleed {@attach parallax()}>
+			{#if artist.thumbnail}
+				<img src={artist.thumbnail} alt="" class="absolute inset-0 h-full w-full object-cover" />
+			{/if}
+			<div
+				class="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-background/10"
+			></div>
+		</div>
+		<div class="relative max-w-3xl p-4 pb-6 short:pb-3 short:pt-16">
+			<h1 class="font-heading text-3xl font-bold tracking-tight drop-shadow-lg short:text-2xl">{artist.name}</h1>
 			{#if artist.subscribers || artist.monthlyListeners}
-				<p class="mt-2 text-sm text-muted-foreground">
+				<p class="mt-2 text-sm text-foreground/80 drop-shadow-sm">
 					{#if artist.subscribers}{artist.subscribers}{/if}
 					{#if artist.subscribers && artist.monthlyListeners}<br />{/if}
 					{#if artist.monthlyListeners}{artist.monthlyListeners}{/if}
@@ -212,18 +229,16 @@
 					{expanded ? t('common.less') : t('common.more')}
 				</button>
 			{/if}
-			<div class="mt-5 flex items-center gap-3">
+			<div class="mt-5 flex flex-wrap items-center gap-2 short:mt-3">
 				<button
-					class="flex items-center gap-2 rounded-full bg-foreground px-5 py-2.5 text-sm font-semibold text-background transition hover:opacity-90 disabled:opacity-50"
+					class="flex min-h-11 items-center gap-2 rounded-full bg-foreground px-5 py-2.5 text-sm font-semibold text-background transition active:opacity-90 disabled:opacity-50"
 					onclick={shuffle}
 					disabled={!artist.topSongs.length || shuffleBusy}
 				>
 					<HugeiconsIcon icon={ShuffleIcon} class="h-4 w-4" /> {t('common.shuffle')}
 				</button>
-				<!-- The deep counterpart to Shuffle above: that one is the finite top-songs playlist,
-				     this one asks YouTube for the artist's own endless mix. -->
 				<button
-					class="flex cursor-pointer items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-semibold transition hover:bg-accent/10"
+					class="flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-semibold transition active:bg-accent/10"
 					onclick={() => startRadio('artist', id, artist?.name)}
 				>
 					<HugeiconsIcon icon={Radio02Icon} class="h-4 w-4" /> {t('common.radio')}
@@ -260,18 +275,11 @@
 						{savedHere ? t('library.in_library') : t('library.save_to_library')}
 					</button>
 				{/if}
-				<button
-					class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border text-muted-foreground transition hover:bg-accent/10 hover:text-foreground"
-					onclick={openMenu}
-					aria-label={t('common.more')}
-				>
-					<HugeiconsIcon icon={MoreVerticalIcon} class="h-5 w-5" />
-				</button>
 			</div>
 		</div>
 	</div>
 
-	<div class="content-in flex flex-col gap-8 p-6">
+	<div class="content-in flex flex-col gap-6 p-4">
 		{#if artist.topSongs.length}
 			<section>
 				<!-- Same header shape as Shelf: title and "See all" both navigate. -->
@@ -345,6 +353,7 @@
 		>
 			<HugeiconsIcon icon={DashboardSquare02Icon} class="h-4 w-4" /> {t('home.add_shortcut')}
 		</button>
+		{#if flags.share}
 		<button
 			class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 			onclick={() => {
@@ -354,6 +363,7 @@
 		>
 			<HugeiconsIcon icon={Share08Icon} class="h-4 w-4" /> {t('player.share')}
 		</button>
+		{/if}
 		{#if artist?.name}
 			<button
 				class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"

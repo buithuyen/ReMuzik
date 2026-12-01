@@ -26,7 +26,7 @@
 		ListRestartIcon
 	} from '@hugeicons/core-free-icons';
 	import LogoMark from './LogoMark.svelte';
-	import LimusicLoader from './LimusicLoader.svelte';
+	import ReMuzikLoader from './ReMuzikLoader.svelte';
 	import SectionHeading from './SectionHeading.svelte';
 	import ShortcutPicker from './ShortcutPicker.svelte';
 	import { ON_REPEAT_ID } from '$lib/api';
@@ -151,7 +151,7 @@
 				</span>
 			</button>
 		{:else}
-			<div data-grid class="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
+			<div data-grid class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
 				{#each picks as item (item.id)}
 					{@const round = item.kind === 'artist'}
 					{@const onRepeat = item.id === ON_REPEAT_ID}
@@ -219,7 +219,7 @@
 										}}
 									>
 										{#if busy === item.id}
-											<LimusicLoader class="size-7 text-white" />
+											<ReMuzikLoader class="size-7 text-white" />
 										{:else}
 											<HugeiconsIcon icon={PlayIcon} class="h-5 w-5" />
 										{/if}

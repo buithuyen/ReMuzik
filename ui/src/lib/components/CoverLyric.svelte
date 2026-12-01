@@ -78,6 +78,9 @@
 		if (nowLyrics.id === playback.now?.videoId) wasOpen = !!lines;
 		return wasOpen;
 	});
+	// An answer came back and there is nothing to sing along to: say so, dimly, in the slot the
+	// line would have had, so the cover and the title keep their balance.
+	const missing = $derived(nowLyrics.id === playback.now?.videoId && !lines);
 	const text = $derived(line?.text.trim().replace(/^♪$/, ''));
 	const roman = $derived(appearance.coverLyricRomanized ? line?.romanized?.trim() : undefined);
 	// Background vocals stay in the lyrics tab: here they'd read as part of the lead line. A line
@@ -134,6 +137,26 @@
 	}
 </script>
 
+{#if missing}
+	<!-- Rises in like a lyric line does (`handoff`), keyed by song so each one that has none gets it. -->
+	{#key playback.now?.videoId}
+		<p
+			in:handoff|global={{ out: false }}
+			out:handoff|global={{ out: true }}
+			class="pointer-events-none flex h-full min-h-[3.45em] items-center justify-center px-4 pt-3 text-center font-heading text-sm font-medium text-muted-foreground/60"
+			style="font-size:clamp(0.8125rem, var(--side) * 0.028, 1rem)"
+		>
+			<!-- The break's note, pulsing while the song plays and held while it's paused. -->
+			<HugeiconsIcon
+				icon={MusicNote01Icon}
+				class="size-[1.6em] motion-safe:animate-note-pulse {playback.paused
+					? '[animation-play-state:paused]'
+					: ''}"
+			/>
+			<span class="sr-only">{t('lyrics.none_found')}</span>
+		</p>
+	{/key}
+{:else}
 <!-- Open, the padding plus the two lines; closed, the padding alone, which with the title's own
      margin is the gap the two had before this line existed. It glides between them, except under a
      video: mpv's picture on Linux cannot follow a box that moves every frame (see `holeFor`). -->
@@ -149,7 +172,7 @@
 		type="button"
 		onclick={onopen}
 		disabled={!lines}
-		class="grid h-[2.7em] w-full cursor-pointer text-left disabled:cursor-default"
+		class="grid h-[2.7em] w-full cursor-pointer text-center disabled:cursor-default"
 	>
 		<!-- The old line and the new share the one cell while they cross: the new one rises in from a
 		     third of the slot below as the old one rises away, the way the lyrics tab scrolls. Spans, not
@@ -164,7 +187,7 @@
 				{#if key === 'wait'}
 					<!-- The note the lyrics tab draws for a break, pulsing while the song plays and
 					     held while it's paused. -->
-					<span class="flex h-[1.35em] items-center text-foreground">
+					<span class="flex h-[1.35em] items-center justify-center text-foreground">
 						<HugeiconsIcon
 							icon={MusicNote01Icon}
 							class="size-[1.1em] motion-safe:animate-note-pulse {playback.paused
@@ -174,7 +197,7 @@
 						<span class="sr-only">{t('lyrics.instrumental')}</span>
 					</span>
 				{:else if key}
-					<span class="line-clamp-2 text-start [overflow-wrap:anywhere]">
+					<span class="line-clamp-2 text-center [overflow-wrap:anywhere]">
 						{#if words.length}
 							<!-- Each word lights the way it does in the lyrics tab (`lyricmotion.ts`), a
 							     held note letter by letter, cresting and glowing. -->
@@ -204,3 +227,4 @@
 			: ''}"
 		style={sweep(w, ms)}>{w.text.trimEnd()}</span
 	>{/snippet}
+{/if}

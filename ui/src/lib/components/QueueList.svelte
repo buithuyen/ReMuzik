@@ -22,6 +22,7 @@
 	import { blockWindows, fullWindow, type RowWindow } from '$lib/rows';
 	import { rowScroller } from '$lib/rows.svelte';
 	import { dragScroll, QUEUE_ROW_MIME } from '$lib/dnd';
+	import { swipeAction } from '$lib/gestures';
 	import { playback, prefs, setAutoplay, openAddToPlaylist } from '$lib/player.svelte';
 	import { lt } from '$lib/lt.svelte';
 	import { appearance } from '$lib/theme.svelte';
@@ -265,6 +266,9 @@
 				animate:flip={{ duration: motion.flip, easing: cubicOut }}
 				in:arrive={motion.rows}
 				out:leave={motion.rows}
+				{@attach canEdit && i !== playback.queue.currentIndex
+					? swipeAction({ onCommit: () => api.removeFromQueue(i), label: t('player.remove_from_queue') })
+					: undefined}
 				draggable={canDrag(i)}
 				ondragstart={(e) => onDragStart(e, i)}
 				ondragover={(e) => onDragOver(e, i)}
@@ -290,6 +294,12 @@
 					onAdd={() => openAddToPlaylist(item)}
 					onRemove={canEdit && i !== playback.queue.currentIndex
 						? () => api.removeFromQueue(i)
+						: undefined}
+					onMoveUp={canEdit && i > playback.queue.currentIndex + 1
+						? () => api.moveInQueue(i, i - 1)
+						: undefined}
+					onMoveDown={canEdit && i > playback.queue.currentIndex && i < lastIndex
+						? () => api.moveInQueue(i, i + 1)
 						: undefined}
 					removeLabel={t('player.remove_from_queue')}
 					playlistId={playback.queue.sourceId}
@@ -376,7 +386,7 @@
      across a queue taller than the panel needs the edges to pull. -->
 <div class="relative flex min-h-0 flex-1 flex-col">
 	<div
-		class="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-12"
+		class="min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-12"
 		bind:this={el}
 		{@attach sc.attach}
 		{@attach (node) => dragScroll(node, QUEUE_ROW_MIME)}

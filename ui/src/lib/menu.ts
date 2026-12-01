@@ -1,3 +1,5 @@
+import { haptic } from './api';
+
 /**
  * Reparent a `fixed` popup to <body>.
  *
@@ -9,6 +11,19 @@
  */
 export function toBody(el: HTMLElement) {
 	document.body.appendChild(el);
+	return () => el.remove();
+}
+
+/**
+ * Reparent a page's top-bar controls into the layout's `[data-page-bar]`, the row beside the back
+ * button. That row lives outside the scrolling <main>, so what lands in it stays pinned while the
+ * page scrolls, and it is positioned inside the content region (not the viewport), so a sidebar
+ * doesn't throw it off. Falls back to staying where it was rendered.
+ */
+export function toPageBar(el: HTMLElement) {
+	const bar = document.querySelector('[data-page-bar]');
+	if (!bar) return;
+	bar.appendChild(el);
 	return () => el.remove();
 }
 
@@ -119,34 +134,6 @@ function wantsNative(e: MouseEvent) {
 	return !!sel && !sel.isCollapsed && sel.containsNode(t, true);
 }
 
-let pressed: unknown[] = [];
-
-/** Where the selection starts and ends, or nothing while it is collapsed (a plain click's caret). */
-function selectionEnds(): unknown[] {
-	const s = window.getSelection();
-	return s && !s.isCollapsed ? [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset] : [];
-}
-
-/** Window-level, capture phase: the selection as the button went down, for `skipSelectClick`. */
-export function notePress() {
-	pressed = selectionEnds();
-}
-
-/**
- * Window-level, capture phase: a click that ends a drag across text is the user selecting it to
- * copy, not pressing the row, title or card underneath (#262). Only a selection this press made
- * counts, so one left over from earlier never eats the next click. Keyboard clicks (`detail` 0)
- * select nothing, and Shift+click is a list's range select, which extends the text selection too.
- */
-export function skipSelectClick(e: MouseEvent) {
-	if (e.detail === 0 || e.shiftKey) return;
-	const now = selectionEnds();
-	if (now.length && now.some((v, i) => v !== pressed[i])) {
-		e.preventDefault();
-		e.stopPropagation();
-	}
-}
-
 /**
  * Window-level handler that takes the native menu away everywhere it is useless. Our own menus
  * (`ctxHost` below) stop the event before it reaches here, so this only ever sees the leftovers.
@@ -181,6 +168,56 @@ export function ctxHost(open: (e: MouseEvent) => void) {
 			open(e as MouseEvent);
 		};
 		host.addEventListener('contextmenu', onContextMenu);
-		return () => host.removeEventListener('contextmenu', onContextMenu);
+
+		// iOS WebKit has no contextmenu event for a long press, so make one: hold still for a moment
+		// and the menu opens at the finger, and the tap that would follow the release is swallowed.
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let sx = 0;
+		let sy = 0;
+		let fired = 0;
+		const cancel = () => {
+			if (timer) clearTimeout(timer);
+			timer = undefined;
+		};
+		const onTouchStart = (e: Event) => {
+			const te = e as TouchEvent;
+			if (te.touches.length !== 1) return cancel();
+			const t = te.target;
+			const button = t instanceof Element ? t.closest('button') : null;
+			if (button && button !== trigger && !button.hasAttribute('data-ctx-button')) return;
+			sx = te.touches[0].clientX;
+			sy = te.touches[0].clientY;
+			cancel();
+			timer = setTimeout(() => {
+				timer = undefined;
+				fired = Date.now();
+				haptic('medium');
+				open(new MouseEvent('contextmenu', { clientX: sx, clientY: sy, bubbles: true }));
+			}, 450);
+		};
+		const onTouchMove = (e: Event) => {
+			const te = e as TouchEvent;
+			if (Math.hypot(te.touches[0].clientX - sx, te.touches[0].clientY - sy) > 10) cancel();
+		};
+		const swallowClick = (e: Event) => {
+			if (Date.now() - fired < 700) {
+				e.preventDefault();
+				e.stopPropagation();
+			}
+		};
+		host.addEventListener('touchstart', onTouchStart, { passive: true });
+		host.addEventListener('touchmove', onTouchMove, { passive: true });
+		host.addEventListener('touchend', cancel);
+		host.addEventListener('touchcancel', cancel);
+		host.addEventListener('click', swallowClick, true);
+		return () => {
+			cancel();
+			host.removeEventListener('contextmenu', onContextMenu);
+			host.removeEventListener('touchstart', onTouchStart);
+			host.removeEventListener('touchmove', onTouchMove);
+			host.removeEventListener('touchend', cancel);
+			host.removeEventListener('touchcancel', cancel);
+			host.removeEventListener('click', swallowClick, true);
+		};
 	};
 }

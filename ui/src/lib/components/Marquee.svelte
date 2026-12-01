@@ -42,7 +42,7 @@
 
 {#snippet body()}{#if children}{@render children()}{:else}{text}{/if}{/snippet}
 
-<div bind:this={box} class="marquee-box overflow-hidden {cls}">
+<div bind:this={box} class="marquee-box overflow-hidden {width ? 'marquee-fade' : ''} {cls}">
 	{#key text}
 		{#if width}
 			<!-- The copy is what the loop scrolls into view: by the time the first one has moved

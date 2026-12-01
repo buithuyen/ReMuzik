@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flags } from '$lib/flags.svelte';
 	// The ⋯ menu on a sidebar library row, a card, or an artist row. Positioned `fixed` and moved to
 	// <body> like TrackMenu: the playlist list is a scroll container, so an absolute popup would be
 	// clipped by it. Right-clicking the surrounding `[data-ctx]` element opens it at the pointer.
@@ -208,7 +209,7 @@
 	     falls through it onto the dialog's own rows. -->
 	<button
 		data-menu
-		class="pointer-events-auto fixed inset-0 z-[60] cursor-default"
+		class="pointer-events-auto fixed inset-0 z-[60] cursor-default bg-black/40"
 		onclick={close}
 		oncontextmenu={close}
 		aria-label={t('a11y.close_menu')}
@@ -216,18 +217,17 @@
 	></button>
 	<div
 		data-menu
-		class="pointer-events-auto fixed z-[70] min-w-48 animate-in rounded-lg border bg-popover p-1 text-popover-foreground shadow-xl duration-150 fade-in-0 zoom-in-95"
-		style={anchor.style}
+		class="pointer-events-auto fixed inset-x-0 bottom-0 z-[70] max-h-[min(80dvh,36rem)] animate-in overflow-y-auto rounded-t-2xl border-t bg-popover p-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] short:bottom-[calc(var(--tabbar-h)+max(0.15rem,env(safe-area-inset-bottom)))] short:max-h-[calc(100dvh-var(--tabbar-h)-3.5rem)] short:rounded-b-2xl short:mx-auto short:max-w-2xl short:grid short:grid-cols-2 short:content-start short:gap-x-2 short:[&>*:first-child]:col-span-2 short:[&_button]:min-h-11 text-popover-foreground shadow-2xl duration-200 fade-in-0 slide-in-from-bottom-4"
 		{@attach toBody}
-		{@attach fitMenu(anchor)}
 	>
+		<div class="mx-auto mb-2 mt-1 h-1 w-10 rounded-full bg-foreground/20" aria-hidden="true"></div>
 		<!-- One row, two targets: the row plays, the small button on its right shuffles. Two
 		     siblings in a flex wrapper rather than a nested button (invalid HTML), with the hover
 		     tint on the wrapper so it still reads as a single item. -->
 		{#if item.kind === 'album' || item.kind === 'playlist'}
 			<div class="flex items-center rounded-md hover:bg-accent/10">
 				<button
-					class="flex flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-primary"
+					class="flex min-h-12 flex-1 cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] text-primary"
 					onclick={(e) => play(e, false)}
 				>
 					<HugeiconsIcon icon={PlayIcon} class="h-4 w-4" /> {t('player.play')}
@@ -244,7 +244,7 @@
 		{/if}
 		{#if showPin}
 			<button
-				class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) => run(e, () => togglePin(item.id))}
 			>
 				<HugeiconsIcon icon={pinned ? PinOffIcon : PinIcon} class="h-4 w-4" />
@@ -253,7 +253,7 @@
 		{/if}
 		{#if canQueue}
 			<button
-				class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10 disabled:opacity-50"
+				class="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15 disabled:opacity-50"
 				disabled={queueing}
 				onclick={(e) => {
 					e.stopPropagation();
@@ -263,7 +263,7 @@
 				<HugeiconsIcon icon={ArrowUpNarrowWideIcon} class="h-4 w-4" /> {t('player.play_next')}
 			</button>
 			<button
-				class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10 disabled:opacity-50"
+				class="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15 disabled:opacity-50"
 				disabled={queueing}
 				onclick={(e) => {
 					e.stopPropagation();
@@ -275,7 +275,7 @@
 		{/if}
 		{#if onYouTube}
 			<button
-				class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) => run(e, () => startRadio(item.kind as 'artist' | 'album' | 'playlist', item.id, item.title))}
 			>
 				<HugeiconsIcon icon={Radio02Icon} class="h-4 w-4" /> {t('player.start_radio')}
@@ -285,7 +285,7 @@
 		     albums and playlists on this machine count: the picker offers what can take them. -->
 		{#if item.id !== api.ON_REPEAT_ID && (item.kind === 'album' || item.kind === 'playlist')}
 			<button
-				class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10 disabled:opacity-50"
+				class="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15 disabled:opacity-50"
 				disabled={adding}
 				onclick={(e) => {
 					e.stopPropagation();
@@ -296,15 +296,15 @@
 			</button>
 		{/if}
 		<button
-			class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+			class="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 			onclick={(e) => run(e, () => (isPick ? removePick(item.id) : addPick(item)))}
 		>
 			<HugeiconsIcon icon={DashboardSquare02Icon} class="h-4 w-4" />
 			{isPick ? t('home.remove_shortcut') : t('player.add_to_shortcuts')}
 		</button>
-		{#if onYouTube}
+		{#if onYouTube && flags.share}
 			<button
-				class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) => run(e, () => openShare(item))}
 			>
 				<HugeiconsIcon icon={Share08Icon} class="h-4 w-4" /> {t("player.share")}
@@ -315,7 +315,7 @@
 		     write to send). Local folders and On Repeat have no library to be in. -->
 		{#if onYouTube && !inLib}
 			<button
-				class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10 disabled:opacity-50"
+				class="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15 disabled:opacity-50"
 				disabled={saving}
 				onclick={(e) => {
 					e.stopPropagation();
@@ -326,7 +326,7 @@
 			</button>
 		{:else if onYouTube && !savedHere && !owned}
 			<button
-				class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10 disabled:opacity-50"
+				class="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15 disabled:opacity-50"
 				disabled={saving}
 				onclick={(e) => {
 					e.stopPropagation();
@@ -345,7 +345,7 @@
 		     page, where the button knows which write action to send. -->
 		{#if savedHere}
 			<button
-				class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) =>
 					run(e, () => {
 						toggleSaved(item);
@@ -359,7 +359,7 @@
 		     there is no reliable identity in it to block by (plan 046). -->
 		{#if onYouTube && item.kind === 'artist'}
 			<button
-				class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+				class="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] active:bg-accent/15"
 				onclick={(e) => run(e, () => blockArtist(item.id, item.title))}
 			>
 				<HugeiconsIcon icon={UserBlock01Icon} class="h-4 w-4" /> {t('player.block_artist')}

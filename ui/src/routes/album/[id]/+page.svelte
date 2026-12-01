@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { flags } from "$lib/flags.svelte";
+    import { parallax } from '$lib/gestures';
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
     import { HugeiconsIcon } from "@hugeicons/svelte";
@@ -24,7 +26,7 @@
     import TrackFilter, {
         filterTracks,
     } from "$lib/components/TrackFilter.svelte";
-    import LimusicLoader from "$lib/components/LimusicLoader.svelte";
+    import ReMuzikLoader from "$lib/components/ReMuzikLoader.svelte";
     import Shelf from "$lib/components/Shelf.svelte";
     import ErrorState from "$lib/components/ErrorState.svelte";
     import ArtistLine from "$lib/components/ArtistLine.svelte";
@@ -47,7 +49,7 @@
     } from "$lib/player.svelte";
     import { getCached, putCached } from "$lib/pagecache";
     import { thumb } from "$lib/thumb";
-    import { anchorMenu, fitMenu, NO_ANCHOR, toBody } from "$lib/menu";
+    import { anchorMenu, fitMenu, NO_ANCHOR, toBody, toPageBar } from "$lib/menu";
     import { t } from "$lib/i18n.svelte";
 
     let album = $state<AlbumPage | null>(null);
@@ -220,14 +222,16 @@
 </script>
 
 {#if loading}
-    <div class="flex h-full items-center justify-center"><LimusicLoader /></div>
+    <div class="flex h-full items-center justify-center"><ReMuzikLoader /></div>
 {:else if error}
     <div class="p-6"><ErrorState message={error} onRetry={() => load(id)} /></div>
 {:else if album}
+  <!-- Wide (landscape): the album on the left, held in place, its tracks scroll on the right. -->
+  <div class="wide:grid wide:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)] wide:items-start">
     <!-- Header with the blurred album cover as a hero backdrop -->
-    <div class="content-in relative overflow-hidden">
+    <div class="content-in relative wide:sticky wide:top-0" style="margin-top: calc(-1 * env(safe-area-inset-top)); padding-top: env(safe-area-inset-top)">
         <!-- The wash and its fade share one layer (`art-wash` on the wrapper): see HomeHero. -->
-        <div class="art-wash absolute inset-0 overflow-hidden">
+        <div data-wide-static class="art-wash absolute inset-0 overflow-hidden wide:[mask-image:linear-gradient(to_right,black_45%,transparent_92%)]" {@attach parallax()}>
             {#if album.thumbnail}
                 <!-- Blurred backdrop: blur-2xl destroys any detail a bigger source would carry, so
                      ask for the smallest thing that still reads as the cover's colours. -->
@@ -242,40 +246,54 @@
             ></div>
         </div>
 
-        <div class="absolute right-6 top-6 z-10">
-            <TrackFilter bind:value={query} placeholder={t("common.search_this_album")} />
+        <!-- Search, select and ⋯ ride the navigation bar beside the back button (see `toPageBar`). -->
+        <div class="contents" {@attach toPageBar}>
+            <TrackFilter
+                class="max-w-72 min-w-0 flex-1"
+                bind:value={query}
+                placeholder={t("common.search_this_album")}
+            />
+            <TrackSelectButton
+                {selection}
+                class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-background/60 shadow-md ring-1 ring-foreground/10 backdrop-blur-md active:scale-95"
+            />
+            <button
+                type="button"
+                class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-background/60 text-foreground shadow-md ring-1 ring-foreground/10 backdrop-blur-md active:scale-95"
+                onclick={openMenu}
+                aria-label={t("a11y.more_options")}
+            >
+                <HugeiconsIcon icon={MoreVerticalIcon} class="h-5 w-5" />
+            </button>
         </div>
 
-        <div class="relative flex flex-col gap-5 p-6 pt-10">
-            <div class="flex items-end gap-5">
-                <!-- Inline width/height so the size holds even against a stale dev-server CSS that -->
-                <!-- hasn't regenerated a newly-used spacing utility (would fall back to intrinsic size). -->
+        <div class="relative flex flex-col items-center gap-4 p-4 pt-16 text-center tablet:mx-auto tablet:max-w-3xl tablet:items-start tablet:px-6 tablet:text-left wide:max-h-[calc(100dvh-7.5rem)] wide:justify-start wide:gap-2 wide:overflow-y-auto wide:pt-16">
+            <div class="flex w-full flex-col items-center gap-4 tablet:flex-row tablet:items-end tablet:gap-6">
                 {#if album.thumbnail}
                     <img
                         src={thumb(album.thumbnail, 400)}
                         alt=""
-                        style="width:7rem;height:7rem"
-                        class="shrink-0 rounded-xl object-cover shadow-2xl"
+                        style="max-width:none"
+                        class="size-44 shrink-0 rounded-xl object-cover shadow-2xl tablet:size-56 wide:size-[min(8.5rem,22dvh)]"
                     />
                 {:else}
                     <div
-                        style="width:7rem;height:7rem"
-                        class="shrink-0 rounded-xl bg-muted"
+                        class="size-44 shrink-0 rounded-xl bg-muted tablet:size-56 wide:size-[min(8.5rem,22dvh)]"
                     ></div>
                 {/if}
-                <div class="min-w-0">
+                <div class="min-w-0 w-full">
                     <div
-                        class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+                        class="text-xs font-semibold uppercase tracking-wide text-muted-foreground wide:hidden"
                     >
                         {album.subtitle ?? "Album"}
                     </div>
                     <h1
-                        class="mt-1 font-heading text-4xl font-bold tracking-tight drop-shadow"
+                        class="mt-1 font-heading text-2xl font-bold tracking-tight drop-shadow tablet:text-4xl"
                     >
                         {album.title ?? "Album"}
                     </h1>
                     <div
-                        class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground"
+                        class="mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted-foreground tablet:justify-start"
                     >
                         {#if album.explicit}
                             <ExplicitIcon class="h-4 w-4 shrink-0" />
@@ -306,7 +324,7 @@
             </div>
 
             {#if album.description}
-                <div class="max-w-2xl">
+                <div class="max-w-2xl wide:order-3">
                     <p
                         class="text-sm text-foreground/80 {expanded
                             ? ''
@@ -324,16 +342,16 @@
             {/if}
 
             <!-- Controls -->
-            <div class="relative flex items-center gap-3">
+            <div class="relative flex w-full items-center justify-center gap-3 tablet:justify-start tablet:[&>button]:flex-none tablet:[&>button]:px-8 wide:order-2 wide:[&>button]:min-w-0 wide:[&>button]:px-3">
                 <button
-                    class="flex cursor-pointer items-center gap-2 rounded-full text-foreground bg-primary px-6 py-2.5 text-sm font-semibold transition hover:opacity-90 disabled:opacity-50"
+                    class="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-foreground transition active:opacity-90 disabled:opacity-50"
                     onclick={() => playAll(null)}
                     disabled={!album.items.length}
                 >
                     <HugeiconsIcon icon={PlayIcon} class="h-4 w-4" /> {t("player.play")}
                 </button>
                 <button
-                    class="flex cursor-pointer items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-semibold transition hover:bg-accent/10 disabled:opacity-50"
+                    class="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold transition hover:bg-accent/10 disabled:opacity-50"
                     onclick={shuffle}
                     disabled={!album.items.length}
                 >
@@ -343,7 +361,9 @@
                      in or not. -->
                 {#if !isLocal}
                     <button
-                        class="flex cursor-pointer items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-semibold transition hover:bg-accent/10 disabled:opacity-50"
+                        class="flex size-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border text-sm font-semibold transition hover:bg-accent/10 disabled:opacity-50 sm:size-auto sm:min-h-11 sm:flex-1 sm:px-4"
+                        title={inLibrary ? t("library.in_library") : t("library.save_to_library")}
+                        aria-label={inLibrary ? t("library.in_library") : t("library.save_to_library")}
                         class:border-primary={inLibrary}
                         class:text-primary={inLibrary}
                         onclick={toggleLibrary}
@@ -356,21 +376,11 @@
                             showAlt={inLibrary}
                             class="h-4 w-4"
                         />
-                        {inLibrary ? t("library.in_library") : t("library.save_to_library")}
+                        <span class="hidden whitespace-nowrap sm:inline wide:hidden">
+                            {inLibrary ? t("library.in_library") : t("library.save_to_library")}
+                        </span>
                     </button>
                 {/if}
-                <TrackSelectButton
-                    {selection}
-                    class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border transition hover:bg-accent/10 hover:text-foreground"
-                />
-                <button
-                    class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border text-muted-foreground transition hover:bg-accent/10 hover:text-foreground"
-                    onclick={openMenu}
-                    aria-label={t("a11y.more_options")}
-                >
-                    <HugeiconsIcon icon={MoreVerticalIcon} class="h-5 w-5" />
-                </button>
-
                 {#if menuOpen}
                     <!-- Moved to <body>: the header clips its overflow, and a menu opened from the
                          bottom of it would be cut off. -->
@@ -443,7 +453,7 @@
                                 class="h-4 w-4"
                             /> {t("home.add_shortcut")}
                         </button>
-                        {#if !isLocal}
+                        {#if !isLocal && flags.share}
                             <button
                                 class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
                                 onclick={() => {
@@ -463,8 +473,11 @@
         </div>
     </div>
 
+    <div class="min-w-0">
+    <!-- Wide: room for the page bar (search, select, ⋯) above the first row. -->
+    <div class="hidden h-14 wide:block"></div>
     <!-- Numbered track list -->
-    <div class="content-in p-6 pt-2">
+    <div class="content-in p-4 pt-2 wide:pt-0">
         <TrackSelectionBar {selection} from={album.title} />
         {#if shown.length}
             <!-- Its width decides which columns fit (`fitColumns`). -->
@@ -496,7 +509,7 @@
     <!-- Other versions of this release, and what sits near it. Ruled off from the tracks so the
          page reads as the album first and its surroundings second. -->
     {#if album.sections?.length}
-        <div class="content-in mt-2 flex flex-col gap-8 border-t px-6 pb-8 pt-8">
+        <div class="content-in mt-2 flex flex-col gap-6 border-t px-4 pb-6 pt-6">
             {#each album.sections as section, i (i + ":" + section.title)}
                 <Shelf
                     title={section.title}
@@ -508,4 +521,6 @@
             {/each}
         </div>
     {/if}
+    </div>
+  </div>
 {/if}

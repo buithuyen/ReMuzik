@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { commentsWritable } from '$lib/flags.svelte';
 	import type { Snippet } from 'svelte';
 	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
@@ -80,9 +81,9 @@
 	const draft = $derived(comments.draft);
 	const editing = $derived(draft.target?.kind === 'edit' && draft.target.id === comment.id);
 	const replying = $derived(draft.target?.kind === 'reply' && draft.target.id === comment.id);
-	const canReply = $derived(comment.writes.includes('reply'));
-	const canEdit = $derived(comment.writes.includes('edit'));
-	const canDelete = $derived(comment.writes.includes('delete'));
+	const canReply = $derived(comment.writes.includes('reply') && commentsWritable());
+	const canEdit = $derived(comment.writes.includes('edit') && commentsWritable());
+	const canDelete = $derived(comment.writes.includes('delete') && commentsWritable());
 	const writeLink =
 		'inline-flex cursor-pointer items-center gap-1 text-xs text-muted-foreground enabled:hover:text-foreground disabled:cursor-default disabled:opacity-50';
 	// Colour only: no transition on a row in a scrolling list (docs/UI-PERFORMANCE.md).
@@ -165,7 +166,7 @@
 			{/if}
 		{/if}
 		<div class="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
-			{#if canAct(comment)}
+			{#if canAct(comment) && commentsWritable()}
 				<span class="-ml-1.5 flex items-center gap-0.5" role="group" aria-label={t('comments.vote')}>
 					<button
 						type="button"

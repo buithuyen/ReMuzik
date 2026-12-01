@@ -2,7 +2,13 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+		<script>
+			// No pinch / double-tap zoom anywhere (iOS WebKit ignores user-scalable on its own).
+			['gesturestart', 'gesturechange', 'gestureend'].forEach(function (t) {
+				document.addEventListener(t, function (e) { e.preventDefault(); });
+			});
+		</script>
 		<meta name="text-scale" content="scale" />
 		<!-- WebView2 (Windows) is Chromium, where some paint tricks that help WebKitGTK cost frames
 		     instead. See `.art-wash` in layout.css. -->
@@ -11,7 +17,7 @@
 		</script>
 		%sveltekit.head%
 	</head>
-	<body data-sveltekit-preload-data="hover">
+	<body data-sveltekit-preload-data="hover" style="margin:0;background:#1A0309">
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 </html>

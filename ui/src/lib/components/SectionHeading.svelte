@@ -33,7 +33,7 @@
 	const more = $derived(moreLabel ?? t('common.see_all'));
 </script>
 
-<div class="mb-4 flex items-center gap-2.5">
+<div class="mb-3 flex items-center gap-2.5">
 	{#if icon}
 		<!-- Keyed: HugeiconsIcon freezes `icon` at mount, and a shelf can settle on a different kind
 		     once its items arrive. -->

@@ -13,19 +13,26 @@
 		Mic01Icon,
 		PlayIcon,
 		PauseIcon,
-		Queue01Icon,
+		PreviousIcon,
+		NextIcon,
+		ShuffleIcon,
+		RepeatIcon,
+		RepeatOne01Icon,
+		LeftToRightListBulletIcon,
 		Video01Icon,
 		VideoOffIcon,
 		VolumeHighIcon,
 		VolumeMute02Icon
 	} from '@hugeicons/core-free-icons';
 	import LogoMark from './LogoMark.svelte';
+	import { sleep } from './SleepTimer.svelte';
+	import { AlarmClockIcon } from '@hugeicons/core-free-icons';
 	import * as Tabs from '$lib/components/ui/tabs';
 	import * as api from '$lib/api';
 	import {
+		cycleRepeat,
 		np,
 		openAddToPlaylist,
-		pageCover,
 		playback,
 		prefs,
 		toggleNowPlayingRating,
@@ -51,6 +58,7 @@
 	import QueueList from './QueueList.svelte';
 	import LyricsView from './LyricsView.svelte';
 	import TrackMenu from './TrackMenu.svelte';
+	import { flags } from '$lib/flags.svelte';
 	import CommentsView from './CommentsView.svelte';
 	import Ambient from './Ambient.svelte';
 	import CoverLyric from './CoverLyric.svelte';
@@ -65,16 +73,26 @@
 	let {
 		queueOpen,
 		lyricsOpen,
-		onLyrics
-	}: { queueOpen: boolean; lyricsOpen: boolean; onLyrics: () => void } = $props();
+		commentsOpen = false,
+		onQueue,
+		onLyrics,
+		onComments
+	}: {
+		queueOpen: boolean;
+		lyricsOpen: boolean;
+		commentsOpen?: boolean;
+		onQueue?: () => void;
+		onLyrics: () => void;
+		onComments?: () => void;
+	} = $props();
 	const tabbed = $derived(appearance.tabbedPlayer);
 	// The two layouts (Settings > Appearance > Classic player layout). One component, so both
 	// share every behaviour below: the video hole, the backdrop click, the wheel volume, Esc. Only
 	// the markup differs. The new one is the default, the original is opt-in.
 	const stage = $derived(!appearance.classicPlayer);
 	// ponytail: mirrors QueuePanel / LyricsPanel's w-80, keep in sync if those change.
-	const panels = $derived(Number(queueOpen) + Number(lyricsOpen));
-	const inset = $derived(['', 'lg:right-80', 'lg:right-[40rem]'][panels]);
+	// Mobile sheets cover the view; no side inset.
+	const inset = '';
 
 	// Going somewhere means the user wants that page, not this one: minimise. The player bar brings
 	// it back. beforeNavigate (not a pathname effect) so clicking the tab you're already on counts.
@@ -150,8 +168,35 @@
 	// ponytail: 11rem is the block under the picture at its largest (the lyric line's two lines
 	// and its gaps, two lines of title, the artist line) added up, not measured. Raise it if that
 	// grows. `wantedVideoHeight` in player.svelte.ts mirrors the video budget.
-	const ART_SIDE = 'min(100cqw, 100cqh - 11rem, 44rem)';
-	const VIDEO_SIDE = 'min(100cqw, (100cqh - 11rem) * 16 / 9, 80rem)';
+	// Extra headroom for the mobile transport block; tighter when queue/lyrics share the screen.
+	const ART_SIDE = $derived.by(() =>
+		tabbed
+			? 'min(100cqw, 100cqh - 12rem, 14rem)'
+			: 'min(100cqw, 100cqh - 4.5rem, 28rem)'
+	);
+	const VIDEO_SIDE = $derived.by(() =>
+		tabbed
+			? 'min(100cqw, (100cqh - 12rem) * 16 / 9, 40rem)'
+			: 'min(100cqw, (100cqh - 4.5rem) * 16 / 9, 80rem)'
+	);
+
+	let seekDrag = $state<number | null>(null);
+	const shownPosition = $derived((seekDrag ?? playback.position) / playback.speed);
+	const shownDuration = $derived(playback.duration / playback.speed);
+	const seekPct = $derived(
+		shownDuration > 0 ? Math.min(1, Math.max(0, shownPosition / shownDuration)) : 0
+	);
+	const shuffleOn = $derived(playback.queue.shuffle ?? false);
+	const repeat = $derived(playback.queue.repeat ?? 'off');
+	const fmt = (secs: number) => {
+		if (!secs || secs < 0) return '0:00';
+		const t = Math.floor(secs);
+		const h = Math.floor(t / 3600);
+		const m = Math.floor((t % 3600) / 60);
+		const s = t % 60;
+		const mm = h ? m.toString().padStart(2, '0') : `${m}`;
+		return `${h ? `${h}:` : ''}${mm}:${s.toString().padStart(2, '0')}`;
+	};
 
 	// Clicking the artwork toggles playback, and flashes the action just taken over it so the click
 	// visibly did something. Read `paused` before the toggle: the backend event that flips it is a
@@ -210,12 +255,9 @@
 		// Mounted without a fly (the intro only plays when the view itself opens), so no introend
 		// is coming. By the first frame Svelte has started the fly if there is one.
 		const frame = requestAnimationFrame(() => {
-			if (!view.getAnimations().length) settled = pageCover.player = true;
+			if (!view.getAnimations().length) settled = true;
 		});
-		return () => {
-			cancelAnimationFrame(frame);
-			pageCover.player = false;
-		};
+		return () => cancelAnimationFrame(frame);
 	});
 
 	/** Report the hole's box whenever it moves, and none while the window is hidden (the tray, the
@@ -246,6 +288,106 @@
 			document.removeEventListener('visibilitychange', measure);
 			setHole(null);
 		};
+	}
+
+	// Cover swipe: sideways = previous / next track. Horizontal only, so it never fights the vertical
+	// drag that minimises the view (that one gives up as soon as the move turns sideways).
+	let artDx = $state(0);
+	let artSwiping = $state(false);
+	let artTouch: { x: number; y: number } | null = null;
+	function artStart(e: TouchEvent) {
+		artTouch = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+	}
+	function artMove(e: TouchEvent) {
+		if (!artTouch) return;
+		const dx = e.touches[0].clientX - artTouch.x;
+		const dy = e.touches[0].clientY - artTouch.y;
+		if (!artSwiping) {
+			if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) artSwiping = true;
+			else return;
+		}
+		artDx = dx * 0.55; // a little resistance, so it reads as a drag and not a slide
+	}
+	function artEnd() {
+		if (artSwiping && Math.abs(artDx) > 40) {
+			if (artDx < 0) api.nextTrack();
+			else api.prevTrack();
+		}
+		artSwiping = false;
+		artTouch = null;
+		artDx = 0;
+	}
+
+	// The cover's side, measured, so the controls under it can be exactly as wide (the CSS version of
+	// this lives in ART_SIDE and is only the first-frame fallback).
+	// Phone turned on its side: the viewport is wide and only ~400pt tall, so the stacked layout leaves the
+	// cover a few points of height (sidePx would be ~0). Lay it out as two columns instead: cover on the
+	// left, title and controls on the right.
+	let landscape = $state(false);
+	$effect(() => {
+		const mq = window.matchMedia('(orientation: landscape) and (max-height: 600px)');
+		const sync = () => (landscape = mq.matches);
+		sync();
+		mq.addEventListener('change', sync);
+		return () => mq.removeEventListener('change', sync);
+	});
+	let zoneW = $state(0);
+	let zoneH = $state(0);
+	const sidePx = $derived(Math.max(0, Math.min(zoneW, zoneH - 68 - (landscape ? 24 : 0), 448)));
+
+	// A queue made of one song names itself after that song: showing it as the "source" only repeats
+	// the title right below.
+	const fromSource = $derived(
+		!!playback.queue.sourceName && playback.queue.sourceName !== playback.now?.title
+	);
+
+	// Remaining / total length on the right of the seek bar.
+	let showRemaining = $state(false);
+
+	// Sleep timer label under its icon: the countdown while it runs, its name otherwise.
+	let sleepNow = $state(Date.now());
+	$effect(() => {
+		if (!sleep.status.active || sleep.status.endOfTrack) return;
+		const id = setInterval(() => (sleepNow = Date.now()), 1000);
+		return () => clearInterval(id);
+	});
+	const sleepLabel = $derived.by(() => {
+		if (!sleep.status.active) return t('player.sleep_short');
+		if (sleep.status.endOfTrack || sleep.status.endsAt == null) return t('player.sleep_end_short');
+		const secs = Math.max(0, Math.round((sleep.status.endsAt - sleepNow) / 1000));
+		const m = Math.floor(secs / 60);
+		return `${m}:${String(secs % 60).padStart(2, '0')}`;
+	});
+
+	// Drag down anywhere (except the seek bar) to minimise, like a sheet.
+	let dragY = $state(0);
+	let dragging = $state(false);
+	let touchY0 = 0;
+	let touchX0 = 0;
+	let touchTracking = false;
+	function dragStart(e: TouchEvent) {
+		const el = e.target as HTMLElement | null;
+		if (e.touches.length !== 1 || el?.closest('input, [role="slider"]')) return;
+		touchTracking = true;
+		touchY0 = e.touches[0].clientY;
+		touchX0 = e.touches[0].clientX;
+	}
+	function dragMove(e: TouchEvent) {
+		if (!touchTracking) return;
+		const dy = e.touches[0].clientY - touchY0;
+		const dx = e.touches[0].clientX - touchX0;
+		if (!dragging) {
+			if (dy > 10 && Math.abs(dy) > Math.abs(dx)) dragging = true;
+			else if (Math.abs(dx) > 10) touchTracking = false;
+			else return;
+		}
+		dragY = Math.max(0, dy);
+	}
+	function dragEnd() {
+		if (dragging && dragY > 140) np.open = false;
+		dragging = false;
+		touchTracking = false;
+		dragY = 0;
 	}
 </script>
 
@@ -391,7 +533,7 @@
 	<div
 		class="flex min-h-0 flex-col {big
 			? 'flex-1'
-			: `w-full md:w-[22rem] xl:w-[26rem] ${stage ? 'border-l border-foreground/10 bg-background/55' : ''}`} {stage
+			: `w-full min-h-0 flex-1 ${stage ? 'border-t border-foreground/10 bg-background/55' : ''}`} {stage
 			? 'relative z-0'
 			: ''}"
 		data-np-keep
@@ -410,14 +552,14 @@
 					class={big ? 'hidden' : stage ? 'flex-1 justify-start gap-5' : 'flex-1'}
 				>
 					<Tabs.Trigger value="queue" class={stage ? 'flex-none gap-2 px-0.5' : 'gap-2.5'}>
-						<HugeiconsIcon icon={Queue01Icon} class="h-4 w-4" />
+						<HugeiconsIcon icon={LeftToRightListBulletIcon} class="h-4 w-4" />
 						{t('player.queue')}
 					</Tabs.Trigger>
 					<Tabs.Trigger value="lyrics" class={stage ? 'flex-none gap-2 px-0.5' : 'gap-2.5'}>
 						<HugeiconsIcon icon={Mic01Icon} class="h-4 w-4" />
 						{t('player.lyrics')}
 					</Tabs.Trigger>
-					{#if !api.isLocalId(playback.now?.videoId)}
+					{#if flags.comments && !api.isLocalId(playback.now?.videoId)}
 						<Tabs.Trigger value="comments" class={stage ? 'flex-none gap-2 px-0.5' : 'gap-2.5'}>
 							<HugeiconsIcon icon={Comment01Icon} class="h-4 w-4" />
 							{t('player.comments')}
@@ -479,18 +621,21 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
 	transition:fly={{ y: '100%', duration: 320, easing: cubicOut }}
-	onoutrostart={() => ((settled = pageCover.player = false), setHole(null))}
-	onintroend={() => (settled = pageCover.player = true)}
+	onoutrostart={() => ((settled = false), setHole(null))}
+	onintroend={() => (settled = true)}
 	bind:this={view}
 	onpointerdown={(e) => ((pressedKeep = keeps(e.target)), (releasedKeep = false))}
 	onpointerup={(e) => (releasedKeep = keeps(e.target))}
 	onclick={onBackdropClick}
+	ontouchstart={dragStart}
+	ontouchmove={dragMove}
+	ontouchend={dragEnd}
+	ontouchcancel={dragEnd}
 	data-np-view
-	class="absolute top-0 -bottom-px left-16 right-0 z-20 flex overflow-hidden inert:bg-background {video.hole
+	class="absolute inset-0 z-40 flex w-full flex-col overflow-hidden inert:bg-background {video.hole
 		? ''
-		: 'bg-background'} {stage ? '' : 'justify-center px-4 py-4 sm:px-6 sm:py-6 lg:px-10'} {ui.sidebarCollapsed
-		? ''
-		: 'lg:left-60'} {inset}"
+		: 'bg-background'} {stage ? '' : 'justify-center px-4 py-4'} {inset}"
+	style="padding-top: env(safe-area-inset-top); {dragY || dragging ? `transform: translateY(${dragY}px); transition: none` : ''}"
 >
 	<!-- The ambient light (Settings > Video): the video's colours spilling into the view around it. Not
 	     under theater mode, which covers this view. -->
@@ -535,36 +680,75 @@
 		     the picture (-z-10) stays above the room instead of sinking under it. -->
 		{#if !big}
 			<section
-				class="relative z-0 min-w-0 flex-1 flex-col px-6 pt-4 pb-6 lg:px-10 {tabbed
-					? 'hidden md:flex'
-					: 'flex'}"
+				class="relative z-0 min-h-0 min-w-0 px-5 pb-3 {landscape
+					? 'grid grid-cols-2 grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] gap-x-6'
+					: 'flex flex-col'} {tabbed
+					? 'max-h-[52%] shrink-0 overflow-y-auto'
+					: 'min-h-0 flex-1'}"
+				style="padding-left: max(1.25rem, env(safe-area-inset-left)); padding-right: max(1.25rem, env(safe-area-inset-right))"
 			>
-				<!-- The way out on the left, the Song/Video switch in the middle. -->
-				<div class="grid h-10 shrink-0 grid-cols-[1fr_auto_1fr] items-center">
+				<!-- Header: dismiss · where this is playing from · the song's menu. 44pt targets, the
+				     label centred so it reads as a title and not a button. -->
+				<div
+					class="grid h-14 shrink-0 grid-cols-[2.75rem_1fr_2.75rem] items-center gap-2 {landscape
+						? 'col-start-2 row-start-1'
+						: ''}"
+				>
 					<button
 						type="button"
 						onclick={() => (np.open = false)}
-						class="flex size-9 cursor-pointer items-center justify-center justify-self-start rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+						class="flex size-11 cursor-pointer items-center justify-center justify-self-start rounded-full text-foreground/80 transition-opacity active:opacity-60 motion-reduce:transition-none"
 						aria-label={t('player.minimize_player')}
 						title={t('player.minimize_player')}
 					>
-						<HugeiconsIcon icon={ArrowDown01Icon} class="h-5 w-5" />
+						<HugeiconsIcon icon={ArrowDown01Icon} class="h-6 w-6" />
 					</button>
-					<!-- The user's choice, not what is on screen: "Video" stays picked while the
-					     picture is still loading, and the artwork stands in until it arrives. -->
-					{#if canSwitch()}
+					<div class="min-w-0 text-center leading-tight">
+						{#if fromSource}
+							<p class="text-xs text-muted-foreground">{t('player.playing_from')}</p>
+							<p class="truncate text-sm font-semibold">{playback.queue.sourceName}</p>
+						{:else}
+							<p class="truncate text-sm font-semibold">{t('player.now_playing')}</p>
+						{/if}
+					</div>
+					<div class="justify-self-end">
+						{#if currentSong}
+							<TrackMenu
+								song={currentSong}
+								linksOnly
+								playlistId={playback.queue.sourceId}
+								queueIndex={playback.queue.currentIndex}
+								onAdd={() => openAddToPlaylist(currentSong!)}
+								triggerClass="flex size-11 cursor-pointer items-center justify-center rounded-full [&_svg]:h-6 [&_svg]:w-6 text-foreground/80 transition-opacity active:opacity-60"
+							/>
+						{:else}
+							<span class="block size-11"></span>
+						{/if}
+					</div>
+				</div>
+
+				<!-- The user's choice, not what is on screen: "Video" stays picked while the picture is
+				     still loading, and the artwork stands in until it arrives. -->
+				{#if canSwitch()}
+					<div class="mb-2 flex shrink-0 justify-center {landscape ? 'col-start-2 row-start-2' : ''}">
 						<div class="flex rounded-full bg-foreground/[0.07] p-1" role="group" data-np-keep>
 							{@render mode(false, t('player.song'))}
 							{@render mode(true, t('player.video'))}
 						</div>
-					{/if}
-				</div>
+					</div>
+				{/if}
 
 				<!-- A size container, so the picture can be sized against the space actually left
 				     for it (cqw/cqh) instead of guessing at the window's chrome. -->
-				<div class="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
+				<div
+					class="flex min-h-0 justify-center [container-type:size] {landscape
+						? 'col-start-1 row-span-5 row-start-1 items-center py-3'
+						: 'flex-1 items-start'}"
+					bind:clientWidth={zoneW}
+					bind:clientHeight={zoneH}
+				>
 					<div
-						style="--side:{showVideo() ? VIDEO_SIDE : ART_SIDE};width:var(--side)"
+						style="--side:{showVideo() ? VIDEO_SIDE : zoneW > 0 ? `${sidePx}px` : ART_SIDE};width:var(--side)"
 						data-np-keep
 						data-ctx
 					>
@@ -580,104 +764,258 @@
 								></div>
 							{/if}
 							{#if volFlash}{@render volPlate()}{/if}
-							{@render picture()}
-						</div>
-
-						{#if appearance.coverLyric}<CoverLyric onopen={openLyrics} />{/if}
-
-						<!-- What's playing. Title, then artists a step smaller and dimmer, close under
-						     it. The title scales with the picture, so it reads as part of it rather
-						     than a caption. Without the lyric line it keeps the gap that line's closed
-						     slot plus this margin add up to. -->
-						<div
-							class="{appearance.coverLyric ? 'mt-3' : 'mt-6'} flex items-start gap-3"
-						>
-							<div class="min-w-0 flex-1">
-								<h1
-									class="font-heading leading-[1.15] font-bold tracking-tight [overflow-wrap:anywhere]"
-									style="font-size:clamp(1.25rem, var(--side) * 0.06, 2rem)"
-									title={playback.now?.title}
-								>
-									{#if albumId}
-										<!-- There is no page per song, so the title goes to its album. Local
-										     files have none to go to. The clamp is on the span: a button
-										     inside a clamped h1 would count as one line however many it
-										     wraps to. -->
-										<button
-											type="button"
-											onclick={() => goto(`/album/${encodeURIComponent(albumId)}`)}
-											class="group block max-w-full cursor-pointer text-left"
-										>
-											<span class="line-clamp-2 decoration-2 underline-offset-4 group-hover:underline">
-												{playback.now?.title}
-											</span>
-										</button>
-									{:else}
-										<span class="line-clamp-2">{playback.now?.title ?? t('player.not_playing')}</span>
-									{/if}
-								</h1>
-								<ArtistLine
-									runs={playback.now?.artistRuns}
-									text={playback.now?.artists ?? ''}
-									class="mt-0.5 block text-base text-foreground/75"
-								/>
-							</div>
-							<!-- Like, and the same ⋮ menu as the player bar's (save to playlist, radio,
-							     go to, tempo). Right-clicking the picture or the title opens it too. -->
-							<div class="flex shrink-0 items-center gap-0.5">
-								{#if playback.now && !local}
-									<button
-										type="button"
-										onclick={toggleLike}
-										class="flex size-10 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
-										aria-label={t('common.like')}
-										aria-pressed={playback.rating === 'like'}
-									>
-										<span
-											class="inline-flex"
-											class:animate-heart-pop={justLiked}
-											onanimationend={() => (justLiked = false)}
-										>
-											<HugeiconsIcon
-												icon={FavouriteIcon}
-												class="h-5 w-5 {playback.rating === 'like'
-													? 'fill-current text-primary'
-													: ''}"
-											/>
-										</span>
-									</button>
-								{/if}
-								{#if showVideo()}
-									<!-- Opens theater straight into cinema. data-np-keep: without it the backdrop
-									     click handler treats this as a click outside and closes Now Playing, and its
-									     hole teardown blanks the picture under theater. -->
-									<button
-										type="button"
-										onclick={() => {
-											video.cinema = true;
-											ui.theaterOpen = true;
-										}}
-										class="flex size-10 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
-										aria-label={t('player.fullscreen_video')}
-										title="{t('player.fullscreen_video')} (F)"
-										data-np-keep
-									>
-										<HugeiconsIcon icon={FullScreenIcon} class="h-5 w-5" />
-									</button>
-								{/if}
-								{#if currentSong}
-									<TrackMenu
-										song={currentSong}
-										linksOnly
-										playlistId={playback.queue.sourceId}
-										queueIndex={playback.queue.currentIndex}
-										onAdd={() => openAddToPlaylist(currentSong!)}
-										triggerClass="flex size-10 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
-									/>
-								{/if}
+							<!-- Swipe the cover sideways for the next / previous track (the buttons below do
+							     the same: the gesture is a shortcut, not the only way). The cover settles
+							     a little smaller while paused and springs back on play. -->
+							<!-- svelte-ignore a11y_no_static_element_interactions -->
+							<div
+								ontouchstart={artStart}
+								ontouchmove={artMove}
+								ontouchend={artEnd}
+								ontouchcancel={artEnd}
+								class="will-change-transform motion-reduce:!transition-none"
+								style="transform: translateX({artDx}px) scale({showVideo() || !playback.paused
+									? 1
+									: 0.92}); transition: {artSwiping
+									? 'none'
+									: 'transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1)'}"
+							>
+								{@render picture()}
 							</div>
 						</div>
+
+						<!-- A fixed slot for the lyric line, so the title below never moves when a track has none. -->
+						<div class="mt-1 h-16 overflow-hidden"><CoverLyric onopen={openLyrics} /></div>
+
+
 					</div>
+				</div>
+
+
+				<!-- Title and artist sit right above the controls: a long title grows upward (the cover
+				     gives way) instead of pushing the controls down. -->
+				<div
+					class="mx-auto mt-3 flex shrink-0 items-end gap-3 pb-2 {landscape
+						? 'col-start-2 row-start-4 w-full'
+						: ''}"
+					style="width:{landscape || showVideo() || zoneW === 0 ? '100%' : `${sidePx}px`}"
+					data-np-keep
+				>
+					<div class="min-w-0 flex-1 text-center">
+						<h1
+							class="font-heading text-2xl leading-[1.15] font-bold tracking-tight [overflow-wrap:anywhere]"
+							title={playback.now?.title}
+						>
+							{#if albumId}
+								<button
+									type="button"
+									onclick={() => goto(`/album/${encodeURIComponent(albumId)}`)}
+									class="group mx-auto block max-w-full cursor-pointer text-center"
+								>
+									<span class="line-clamp-2">{playback.now?.title}</span>
+								</button>
+							{:else}
+								<span class="line-clamp-2">{playback.now?.title ?? t('player.not_playing')}</span>
+							{/if}
+						</h1>
+						<ArtistLine
+							runs={playback.now?.artistRuns}
+							text={playback.now?.artists ?? ''}
+							class="mt-0.5 block truncate text-center text-base text-foreground/75"
+						/>
+					</div>
+				</div>
+
+				<!-- Controls, pinned to the bottom with fixed heights: nothing above them (a long title,
+				     a track with no lyric) can push them up or down. Icons only, evenly spaced. -->
+				<div
+					class="mx-auto shrink-0 pb-5 {landscape ? 'col-start-2 row-start-5 w-full' : ''}"
+					style="width:{landscape || showVideo() || zoneW === 0 ? '100%' : `${sidePx}px`}"
+					data-np-keep
+				>
+					<!-- Queue, lyrics, [comments], sleep, like: the column count follows what is switched on. -->
+					<div
+						class="grid h-14 place-items-center"
+						style="grid-template-columns: repeat({flags.comments ? 5 : 4}, minmax(0, 1fr))"
+					>
+						<button
+							type="button"
+							onclick={() => onQueue?.()}
+							class="flex size-11 items-center justify-center rounded-full transition-opacity active:opacity-60 {queueOpen
+								? 'text-primary'
+								: 'text-foreground/70'}"
+							aria-label={t('player.queue')}
+							aria-pressed={queueOpen}
+						>
+							<HugeiconsIcon icon={LeftToRightListBulletIcon} class="h-6 w-6" />
+						</button>
+						<button
+							type="button"
+							onclick={() => onLyrics()}
+							class="flex size-11 items-center justify-center rounded-full transition-opacity active:opacity-60 {lyricsOpen
+								? 'text-primary'
+								: 'text-foreground/70'}"
+							aria-label={t('player.lyrics')}
+							aria-pressed={lyricsOpen}
+						>
+							<HugeiconsIcon icon={Mic01Icon} class="h-6 w-6" />
+						</button>
+						{#if flags.comments}
+						<button
+							type="button"
+							onclick={() => onComments?.()}
+							disabled={!playback.now || api.isLocalId(playback.now.videoId)}
+							class="flex size-11 items-center justify-center rounded-full transition-opacity active:opacity-60 disabled:opacity-40 {commentsOpen
+								? 'text-primary'
+								: 'text-foreground/70'}"
+							aria-label={t('player.comments')}
+							aria-pressed={commentsOpen}
+						>
+							<HugeiconsIcon icon={Comment01Icon} class="h-6 w-6" />
+						</button>
+						{/if}
+						<button
+							type="button"
+							onclick={() => (sleep.open = true)}
+							class="relative flex size-11 items-center justify-center rounded-full transition-opacity active:opacity-60 {sleep
+								.status.active
+								? 'text-primary'
+								: 'text-foreground/70'}"
+							aria-label="{t('player.sleep_timer')}: {sleepLabel}"
+							aria-pressed={sleep.status.active}
+						>
+							<HugeiconsIcon icon={AlarmClockIcon} class="h-6 w-6" />
+							{#if sleep.status.active}
+								<span class="absolute right-2 top-2 size-2 rounded-full bg-primary"></span>
+							{/if}
+						</button>
+						<button
+							type="button"
+							onclick={toggleLike}
+							disabled={!playback.now || local}
+							class="flex size-11 items-center justify-center rounded-full transition-opacity active:opacity-60 disabled:opacity-40 {playback.rating ===
+							'like'
+								? 'text-primary'
+								: 'text-foreground/70'}"
+							aria-label={t('common.like')}
+							aria-pressed={playback.rating === 'like'}
+						>
+							<span
+								class="inline-flex"
+								class:animate-heart-pop={justLiked}
+								onanimationend={() => (justLiked = false)}
+							>
+								<HugeiconsIcon
+									icon={FavouriteIcon}
+									class="h-6 w-6 {playback.rating === 'like' ? 'fill-current' : ''}"
+								/>
+							</span>
+						</button>
+					</div>
+					<div class="mt-2">
+							<div class="flex items-center gap-3 text-xs text-muted-foreground">
+								<span class="min-w-[3.5ch] tabular-nums">{fmt(shownPosition)}</span>
+								<div class="relative flex flex-1 items-center" style="--pct:{seekPct * 100}%">
+									<input
+										type="range"
+										class="range w-full"
+										style="--pct:{seekPct * 100}%"
+										min="0"
+										max={shownDuration || 0}
+										value={shownPosition}
+										oninput={(e) => {
+											seekDrag = Number((e.target as HTMLInputElement).value) * playback.speed;
+										}}
+										onchange={(e) => {
+											const v = Number((e.target as HTMLInputElement).value) * playback.speed;
+											playback.position = v;
+											seekDrag = null;
+											api.seek(v);
+										}}
+										aria-label={t('player.seek')}
+									/>
+								</div>
+								<!-- Tap to flip between the length and what is left. -->
+								<button
+									type="button"
+									onclick={() => (showRemaining = !showRemaining)}
+									class="min-w-[4.5ch] cursor-pointer text-right tabular-nums"
+									aria-label={showRemaining ? t('player.time_total') : t('player.time_remaining')}
+								>
+									{showRemaining
+										? `-${fmt(Math.max(0, shownDuration - shownPosition))}`
+										: fmt(shownDuration)}
+								</button>
+							</div>
+
+					</div>
+							<div class="mt-5 flex items-center justify-between">
+								<button
+									type="button"
+									onclick={() => api.toggleShuffle()}
+									class="flex size-11 items-center justify-center rounded-full transition-opacity active:opacity-60 {shuffleOn
+										? 'text-primary'
+										: 'text-foreground/70'}"
+									aria-label={t('player.shuffle')}
+									aria-pressed={shuffleOn}
+								>
+									<HugeiconsIcon icon={ShuffleIcon} class="h-6 w-6" />
+								</button>
+								<button
+									type="button"
+									onclick={() => api.prevTrack()}
+									class="flex size-14 items-center justify-center rounded-full transition-opacity active:opacity-60"
+									aria-label={t('player.previous')}
+								>
+									<HugeiconsIcon icon={PreviousIcon} class="h-8 w-8" />
+								</button>
+								<button
+									type="button"
+									onclick={() => api.togglePause()}
+									class="flex size-[4.5rem] items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-opacity active:opacity-80"
+									aria-label={playback.paused ? t('player.play') : t('player.pause')}
+								>
+									<HugeiconsIcon
+										icon={PauseIcon}
+										altIcon={PlayIcon}
+										showAlt={playback.paused}
+										class="h-9 w-9"
+									/>
+								</button>
+								<button
+									type="button"
+									onclick={() => api.nextTrack()}
+									class="flex size-14 items-center justify-center rounded-full transition-opacity active:opacity-60"
+									aria-label={t('player.next')}
+								>
+									<HugeiconsIcon icon={NextIcon} class="h-8 w-8" />
+								</button>
+								<button
+									type="button"
+									onclick={cycleRepeat}
+									class="flex size-11 items-center justify-center rounded-full transition-opacity active:opacity-60 {repeat !==
+									'off'
+										? 'text-primary'
+										: 'text-foreground/70'}"
+									aria-label={t('player.repeat_state', {
+										state:
+											repeat === 'off'
+												? t('player.repeat_off')
+												: repeat === 'one'
+													? t('player.repeat_one')
+													: t('player.repeat_all')
+									})}
+									aria-pressed={repeat !== 'off'}
+								>
+									<HugeiconsIcon
+										icon={RepeatIcon}
+										altIcon={RepeatOne01Icon}
+										showAlt={repeat === 'one'}
+										class="h-6 w-6"
+									/>
+								</button>
+							</div>
+
 				</div>
 			</section>
 		{/if}
@@ -729,7 +1067,7 @@
 				     room for both columns, and the queue wins. Untabbed there is no second column, so
 				     the artwork is the whole view at every width. -->
 				<div
-					class="min-w-0 flex-1 items-center justify-center {tabbed ? 'hidden md:flex' : 'flex'}"
+					class="flex min-w-0 flex-1 items-center justify-center"
 				>
 					<!-- A div, not a button: the video-mode toggle has to be a sibling of the play/pause
 					     button rather than nested inside it (nested buttons are invalid HTML and the
