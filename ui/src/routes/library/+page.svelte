@@ -1,4 +1,5 @@
 <script module lang="ts">
+	import { flags } from '$lib/flags.svelte';
 	// Module scope, so returning to the library (back from an album you opened, or via the sidebar)
 	// keeps the tab you were on instead of snapping to All.
 	let lastTab = 'all';
@@ -25,7 +26,6 @@
 	import * as Tabs from '$lib/components/ui/tabs';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import LibrarySongs from '$lib/components/LibrarySongs.svelte';
-	import LocalMusic from '$lib/components/LocalMusic.svelte';
 	import MediaCard from '$lib/components/MediaCard.svelte';
 	import MediaCardSkeleton from '$lib/components/MediaCardSkeleton.svelte';
 	import ErrorState from '$lib/components/ErrorState.svelte';
@@ -50,6 +50,19 @@
 	// `?tab=local` so anything that sends you back here (an album whose files were deleted) lands
 	// on the tab you came from instead of a sign-in prompt.
 	let tab = $state(page.url.searchParams.get('tab') ?? lastTab);
+
+	// The category tabs stay pinned under the status bar while the list scrolls. A 1px sentinel above
+	// them says when they have reached the top, and only then do they (and the strip over the status
+	// bar) get a background, so the header above does not show a patch.
+	let stuck = $state(false);
+	function stickWatch(node: HTMLElement) {
+		const io = new IntersectionObserver(
+			([e]) => (stuck = !e.isIntersecting && e.boundingClientRect.top < (e.rootBounds?.top ?? 0)),
+			{ root: node.closest('main') }
+		);
+		io.observe(node);
+		return () => io.disconnect();
+	}
 	$effect(() => {
 		lastTab = tab;
 	});
@@ -151,66 +164,50 @@
 	{/if}
 {/snippet}
 
-<div class="p-6">
-	<div class="mb-6 flex items-center justify-between">
-		<h1 class="font-heading text-2xl font-bold">{t('library.title')}</h1>
-		<div class="flex items-center gap-2">
-			<!-- Only with something to push: saves made before signing in, which live on this
-			     machine until this button puts them on the account. -->
+<div class="p-4 pb-6 short:pt-2 short:pb-6">
+	<div class="mb-4 flex items-center justify-between gap-3 short:mb-2">
+		<h1 class="font-heading text-2xl font-bold short:text-xl">{t('library.title')}</h1>
+		<div class="flex shrink-0 items-center gap-1.5">
 			{#if auth.account?.signedIn && toSync.length}
-				<!-- A cloud glyph with a number on it says nothing about what pressing it does, and
-				     that's a write to someone's YouTube account. Hence a real tooltip rather than the
-				     `title` this app uses elsewhere: it has to be read before the click, not after a
-				     second of hovering. `child` keeps our own Button as the trigger element. -->
-				<Tooltip.Provider delayDuration={150}>
-					<Tooltip.Root>
-						<Tooltip.Trigger>
-							{#snippet child({ props })}
-								<Button
-									{...props}
-									variant="outline"
-									size="icon-sm"
-									onclick={sync}
-									disabled={syncing}
-									aria-label={t('a11y.sync_to_ytm', { count: toSync.length })}
-								>
-									<span class="relative">
-										<HugeiconsIcon
-											icon={CloudSyncIcon}
-											class="h-4 w-4 {syncing ? 'animate-pulse' : ''}"
-										/>
-										<!-- ring-background so the count reads over the icon's stroke (as in
-										     Titlebar). -->
-										<span
-											class="absolute -right-2 -top-1.5 min-w-3.5 rounded-full bg-accent px-[3px] text-[9px] font-semibold leading-[0.875rem] text-accent-foreground ring-[1.5px] ring-background"
-										>
-											{toSync.length}
-										</span>
-									</span>
-								</Button>
-							{/snippet}
-						</Tooltip.Trigger>
-						<Tooltip.Content side="bottom">
-							{syncing
-								? t('common.loading')
-								: t('library.sync_idle_tooltip', { count: toSync.length })}
-						</Tooltip.Content>
-					</Tooltip.Root>
-				</Tooltip.Provider>
+				<Button
+					variant="outline"
+					size="icon"
+					class="size-10"
+					onclick={sync}
+					disabled={syncing}
+					aria-label={t('a11y.sync_to_ytm', { count: toSync.length })}
+					title={syncing
+						? t('common.loading')
+						: t('library.sync_idle_tooltip', { count: toSync.length })}
+				>
+					<span class="relative">
+						<HugeiconsIcon icon={CloudSyncIcon} class="h-5 w-5 {syncing ? 'animate-pulse' : ''}" />
+						<span
+							class="absolute -right-2 -top-1.5 min-w-3.5 rounded-full bg-accent px-[3px] text-[9px] font-semibold leading-[0.875rem] text-accent-foreground ring-[1.5px] ring-background"
+						>
+							{toSync.length}
+						</span>
+					</span>
+				</Button>
 			{/if}
 			<Button
 				variant="outline"
-				size="sm"
-				class="gap-2"
+				size="icon"
+				class="size-10"
 				title={t('import.button_tooltip')}
+				aria-label={t('import.button')}
 				onclick={() => openImport()}
 			>
-				<HugeiconsIcon icon={SpotifyIcon} class="h-4 w-4" /> {t('import.button')}
-				<ExperimentalBadge />
+				<HugeiconsIcon icon={SpotifyIcon} class="h-5 w-5" />
 			</Button>
-			<!-- Signed out too: a playlist can live on this machine with no account (#251). -->
-			<Button variant="outline" size="sm" class="gap-2" onclick={() => openNewPlaylist()}>
-				<HugeiconsIcon icon={Add01Icon} class="h-4 w-4" /> {t('nav.new_playlist')}
+			<Button
+				variant="outline"
+				size="icon"
+				class="size-10"
+				aria-label={t('nav.new_playlist')}
+				onclick={() => openNewPlaylist()}
+			>
+				<HugeiconsIcon icon={Add01Icon} class="h-5 w-5" />
 			</Button>
 		</div>
 	</div>
@@ -218,29 +215,35 @@
 
 	<!-- The tabs always render: Local music needs neither an account nor a connection. -->
 	<Tabs.Root bind:value={tab}>
-		<Tabs.List class="mb-4">
-			<Tabs.Trigger value="all">
-				<HugeiconsIcon icon={SquareStackIcon} class="h-4 w-4" /> {t('common.all')}
-			</Tabs.Trigger>
-			<Tabs.Trigger value="playlists">
-				<HugeiconsIcon icon={Playlist02Icon} class="h-4 w-4" /> {t('library.playlists_tab')}
-			</Tabs.Trigger>
-			<Tabs.Trigger value="albums">
-				<HugeiconsIcon icon={MusicNoteSquare02Icon} class="h-4 w-4" /> {t('library.albums_tab')}
-			</Tabs.Trigger>
-			<Tabs.Trigger value="artists">
-				<HugeiconsIcon icon={UserSharingIcon} class="h-4 w-4" /> {t('library.artists_tab')}
-			</Tabs.Trigger>
-			<Tabs.Trigger value="songs">
-				<HugeiconsIcon icon={MusicNote01Icon} class="h-4 w-4" /> {t('library.songs_tab')}
-			</Tabs.Trigger>
-			<Tabs.Trigger value="uploads">
-				<HugeiconsIcon icon={CloudUploadIcon} class="h-4 w-4" /> {t('library.uploads_tab')}
-			</Tabs.Trigger>
-			<Tabs.Trigger value="local">
-				<HugeiconsIcon icon={DriveIcon} class="h-4 w-4" /> {t('library.local_tab')}
-			</Tabs.Trigger>
-		</Tabs.List>
+		<div class="h-px" {@attach stickWatch}></div>
+		<div
+			class="bleed-x-p4 sticky top-0 z-20 mb-2 pb-2 pt-1 transition-colors duration-200 {stuck
+				? 'bg-background before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-background'
+				: ''}"
+		>
+		<div class="rail -mx-4 px-4">
+			<Tabs.List class="h-auto w-max min-w-full justify-start gap-1 bg-transparent p-0">
+				<Tabs.Trigger value="all" class="min-h-9 shrink-0 rounded-full px-3.5">
+					{t('common.all')}
+				</Tabs.Trigger>
+				<Tabs.Trigger value="playlists" class="min-h-9 shrink-0 rounded-full px-3.5">
+					{t('library.playlists_tab')}
+				</Tabs.Trigger>
+				<Tabs.Trigger value="albums" class="min-h-9 shrink-0 rounded-full px-3.5">
+					{t('library.albums_tab')}
+				</Tabs.Trigger>
+				<Tabs.Trigger value="artists" class="min-h-9 shrink-0 rounded-full px-3.5">
+					{t('library.artists_tab')}
+				</Tabs.Trigger>
+				<Tabs.Trigger value="songs" class="min-h-9 shrink-0 rounded-full px-3.5">
+					{t('library.songs_tab')}
+				</Tabs.Trigger>
+				<Tabs.Trigger value="uploads" class="min-h-9 shrink-0 rounded-full px-3.5">
+					{t('library.uploads_tab')}
+				</Tabs.Trigger>
+			</Tabs.List>
+		</div>
+		</div>
 		<!-- Every branch below is gated on `tab`, because bits-ui never unmounts an inactive panel: it
 		     renders every one and hides the inactive ones. Left alone, opening Library builds each card twice
 		     (once for All, once for its own tab) and mounts the whole Local tab, disk scan included,
@@ -250,7 +253,7 @@
 		<Tabs.Content value="songs">
 			{#if tab === 'songs'}
 				{#if signedOut}
-					<p class="text-sm text-muted-foreground">{t('library.songs_signed_out')}</p>
+					<p class="text-sm text-muted-foreground">{flags.sign_in ? t('library.songs_signed_out') : t('library.empty')}</p>
 				{:else}
 					<LibrarySongs />
 				{/if}
@@ -259,7 +262,7 @@
 		<Tabs.Content value="uploads">
 			{#if tab === 'uploads'}
 				{#if signedOut}
-					<p class="text-sm text-muted-foreground">{t('library.uploads_signed_out')}</p>
+					<p class="text-sm text-muted-foreground">{flags.sign_in ? t('library.uploads_signed_out') : t('library.empty')}</p>
 				{:else}
 					<!-- `line` rather than the pill row above it: two identical pill rows stacked read as
 					     one control drawn twice. -->
@@ -313,8 +316,7 @@
 				{/if}
 			{/if}
 		</Tabs.Content>
-		<Tabs.Content value="local">{#if tab === 'local'}<LocalMusic />{/if}</Tabs.Content>
-		{#if tab === 'local' || tab === 'songs' || tab === 'uploads'}
+		{#if tab === 'songs' || tab === 'uploads'}
 			<!-- nothing else: the grid states below have no bearing on these three -->
 		{:else if loading}
 			<div class="card-grid">
@@ -331,7 +333,7 @@
 				{#if tab === 'all'}
 					{@render grid(
 						all,
-						signedOut ? t('library.empty_signed_out') : t('library.empty'),
+						signedOut && flags.sign_in ? t('library.empty_signed_out') : t('library.empty'),
 						rvAll,
 						true
 					)}

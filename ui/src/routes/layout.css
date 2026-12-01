@@ -9,6 +9,20 @@
 @import "@fontsource-variable/google-sans";
 
 @custom-variant dark (&:is(.dark *));
+/* Layout by the room the screen gives, not by the device: `wide` is a phone on its side or any iPad
+   held that way (room for two panes), `tablet` is a big screen held upright (room for a row). */
+@custom-variant wide (@media (min-width: 820px) and (orientation: landscape));
+@custom-variant tablet (@media (min-width: 640px) and (orientation: portrait));
+/* A phone on its side: ~400pt of height. The fixed bars and page headers go compact. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 500px));
+:root {
+	--tabbar-h: 3rem;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+	:root {
+		--tabbar-h: 2.75rem;
+	}
+}
 
 /* --primary and --accent used to be @property-registered so a 600 ms crossfade could interpolate
    them when the artwork accent changed. That fade is gone with #217: every frame of it restyled
@@ -60,7 +74,7 @@
 	--chart-3: oklch(0.588 0.158 241.966);
 	--chart-4: oklch(0.5 0.134 242.749);
 	--chart-5: oklch(0.443 0.11 240.79);
-	--radius: 0.45rem;
+	--radius: 0.375rem;
 	--sidebar: oklch(0.985 0 0);
 	--sidebar-foreground: oklch(0.145 0.008 var(--hue));
 	--sidebar-primary: oklch(0.586 0.253 17.585);
@@ -82,26 +96,6 @@
 	--shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
 	--shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
 	--shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
-}
-
-/* The storage bar's kinds (Settings > Data & storage). Fixed hues in every theme: they name a kind
-   of data, and a theme's --chart-* is often one hue in five shades. Checked as a categorical set in
-   this order, light steps on a light card and dark steps on a dark one: adjacent pairs stay apart
-   for red-green and blue-yellow color blindness. Three light steps are under 3:1 on white, so the
-   rows under the bar label every color. */
-:root {
-	--storage-1: #2a78d6;
-	--storage-2: #eb6834;
-	--storage-3: #1baf7a;
-	--storage-4: #eda100;
-	--storage-5: #e87ba4;
-}
-.dark {
-	--storage-1: #3987e5;
-	--storage-2: #d95926;
-	--storage-3: #199e70;
-	--storage-4: #c98500;
-	--storage-5: #d55181;
 }
 
 .dark {
@@ -1179,15 +1173,17 @@ html.art-tint.theme-amoled {
    reaches ~27px below the cover and there are 52px of title, subtitle and padding under it. */
 .card-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, 10rem);
+	/* Two columns on a phone held upright (a column needs >= 10.5rem), more as the screen widens:
+	   a phone on its side, a Pro Max, an iPad. A fixed two made each card taller than the screen. */
+	grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
 	/* Pinned, not auto. An auto row is as tall as its tallest card, and a skipped card reports the
 	   contain-intrinsic-size below while a rendered one reports its real height — which is 1rem
 	   shorter when the item has no subtitle. So any row straddling the skip boundary changed height
 	   as you scrolled, and since a hover is what forces the layout pass that reconciles it, hovering
 	   near that boundary reflowed the grid, moved the scroll position, and changed which cards were
 	   skipped. Same number for both and the loop can't start. */
-	grid-auto-rows: 12.75rem;
-	gap: 1rem;
+	grid-auto-rows: auto;
+	gap: 0.75rem;
 }
 .card-grid > * {
 	content-visibility: auto;
@@ -1206,13 +1202,13 @@ html.art-tint.theme-amoled {
 	gap: 0.75rem;
 }
 .mood-grid.for-you {
-	grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
 }
 .mood-grid.moods {
-	grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
 }
 .mood-grid.genres {
-	grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
 }
 .mood {
 	position: relative;
@@ -1433,6 +1429,13 @@ html.art-tint.theme-amoled {
    not hit-testable and hovering it would never reach the track itself. */
 .marquee-box:hover .marquee { animation-play-state: paused; }
 
+/* A scrolling line fades out at both ends instead of being cut by the box's edge. Only while it
+   scrolls (Marquee.svelte adds the class): a line that fits keeps its first letter at full strength. */
+.marquee-fade {
+	-webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+	mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+}
+
 /* A small "pop" for the like button when a track is favourited. */
 @keyframes heart-pop {
 	0% { transform: scale(1); }
@@ -1590,18 +1593,33 @@ input[type='range'].range:active::-webkit-slider-thumb {
 	background: transparent;
 }
 
-/* A shelf's sideways scrollbar. The arrows and the edge fades already say "this row continues", so
-   the bar is a hairline that only shows while the pointer is on the row: at 8px under every shelf
-   it was the heaviest line on home (#319). Still there for dragging, and the row still scrolls with
-   a trackpad or shift+wheel when it is invisible. */
+/* Horizontal rails: lock to x-axis, hide indicators, fade edges so content isn't hard-clipped. */
+.rail {
+	overflow-x: auto;
+	overflow-y: hidden;
+	overscroll-behavior-x: contain;
+	/* pan-y stays allowed so a vertical swipe starting on a rail still scrolls the page. */
+	touch-action: pan-x pan-y;
+	scrollbar-width: none;
+	-ms-overflow-style: none;
+	-webkit-mask-image: linear-gradient(
+		to right,
+		transparent 0,
+		#000 12px,
+		#000 calc(100% - 12px),
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to right,
+		transparent 0,
+		#000 12px,
+		#000 calc(100% - 12px),
+		transparent 100%
+	);
+}
 .rail::-webkit-scrollbar {
-	height: 4px;
-}
-.rail::-webkit-scrollbar-thumb {
-	background: transparent;
-}
-.rail:hover::-webkit-scrollbar-thumb {
-	background: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+	display: none;
+	height: 0;
 }
 
 /* Respect users who ask the OS to minimise motion. */
@@ -1611,5 +1629,81 @@ input[type='range'].range:active::-webkit-slider-thumb {
 		animation-iteration-count: 1 !important;
 		transition-duration: 0.01ms !important;
 		scroll-behavior: auto !important;
+	}
+}
+
+/* Mobile shell: touch scrolling + no grey tap flash. */
+[data-app-shell] {
+	-webkit-tap-highlight-color: transparent;
+	touch-action: pan-x pan-y;
+}
+[data-app-main] {
+	-webkit-overflow-scrolling: touch;
+}
+[data-mobile-tabbar] a,
+[data-mobile-tabbar] button {
+	-webkit-touch-callout: none;
+	user-select: none;
+}
+
+/* Long-press belongs to the app's own menus: no callout bubble, no text-selection magnifier, no
+   image drag ghost on the things that open one. */
+[data-ctx],
+[data-ctx] * {
+	-webkit-touch-callout: none;
+	-webkit-user-select: none;
+	user-select: none;
+}
+img {
+	-webkit-user-drag: none;
+}
+
+/* --- Landscape safe areas ---
+   Turned on its side, the Dynamic Island / notch sits in the left or right inset (zero in portrait).
+   <main> pads its content clear of it, and the page backdrops (the blurred cover washes, the search
+   hero) reach out over that padding to the screen edge, so the cover's colour runs full-bleed
+   instead of stopping at two bands of another tone. */
+[data-app-main] .art-wash,
+[data-app-main] [data-bleed] {
+	left: calc(-1 * env(safe-area-inset-left));
+	right: calc(-1 * env(safe-area-inset-right));
+}
+
+/* A sticky bar inside <main> is as wide as main's content box, so its background stopped short of
+   the screen edge in landscape. This lets it run out over main's side padding (the safe areas) and
+   keeps its own 1rem gutter on top of them. */
+.bleed-x {
+	margin-left: calc(-1 * env(safe-area-inset-left));
+	margin-right: calc(-1 * env(safe-area-inset-right));
+	padding-left: calc(1rem + env(safe-area-inset-left));
+	padding-right: calc(1rem + env(safe-area-inset-right));
+}
+/* The same, for a bar nested in a `p-4` wrapper (Library): out over the wrapper's 1rem and the inset. */
+.bleed-x-p4 {
+	margin-left: calc(-1rem - env(safe-area-inset-left));
+	margin-right: calc(-1rem - env(safe-area-inset-right));
+	padding-left: calc(1rem + env(safe-area-inset-left));
+	padding-right: calc(1rem + env(safe-area-inset-right));
+}
+
+/* Landscape phone: smaller cards, so a grid shows more than one row of a ~400pt-tall screen. */
+@media (orientation: landscape) and (max-height: 500px) {
+	.card-grid {
+		grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+		gap: 0.5rem;
+	}
+}
+/* A scroller nested directly in <main> that paints its own full-width backdrops (Playlist). */
+.bleed-x-flush {
+	margin-left: calc(-1 * env(safe-area-inset-left));
+	margin-right: calc(-1 * env(safe-area-inset-right));
+	padding-left: env(safe-area-inset-left);
+	padding-right: env(safe-area-inset-right);
+}
+
+/* The Album hero is pinned in landscape, so its backdrop must not slide with the scroll (parallax). */
+@media (min-width: 820px) and (orientation: landscape) {
+	[data-wide-static] {
+		transform: none !important;
 	}
 }

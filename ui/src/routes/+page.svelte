@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flags } from '$lib/flags.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { goto } from '$app/navigation';
@@ -6,12 +7,11 @@
 	import {
 		ArrowUpBigIcon,
 		DashboardSquareEditIcon,
-		IterationCcwIcon,
 		MusicNote01Icon,
 		ViewOffSlashIcon
 	} from '@hugeicons/core-free-icons';
 	import { Skeleton } from '$lib/components/ui/skeleton';
-	import LimusicLoader from '$lib/components/LimusicLoader.svelte';
+	import ReMuzikLoader from '$lib/components/ReMuzikLoader.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import MediaCardSkeleton from '$lib/components/MediaCardSkeleton.svelte';
 	import ErrorState from '$lib/components/ErrorState.svelte';
@@ -108,12 +108,20 @@
 	// reads it from the cache instead of walking continuations again.
 	let forgotten = $state<HomeSection | null>(null);
 	let seeking = $state(false); // walking continuations to find it — the slot shows a skeleton
-	// Every shelf the feed sends. The ones innertube recognises (`HOME_KINDS`) are keyed by kind, so
-	// hiding or moving them holds in every language; the rest by YouTube's title. Home used to drop
-	// the rest when signed in, which also dropped every known shelf whose title the table lacks (a
-	// language added since the capture, or YouTube renaming one) while Edit home said it was on (#741).
+	// Home shows only the shelves it knows (`HOME_KINDS`); a mood chip's feed shows whatever it sends.
+	// So does a signed-out home: it carries five of the kinds and seven general shelves (charts,
+	// moods), and without those it is half empty. It is also the same feed every visit, which is
+	// what makes listing whatever it sent harmless there.
 	const homeKinds = new Set<string>(HOME_KINDS);
-	const feed = $derived(home?.sections.filter((s) => !isForgotten(s)) ?? []);
+	const everything = $derived(!!selected || auth.account?.signedIn === false);
+	const feed = $derived(
+		home?.sections.filter(
+			(s) =>
+				!isForgotten(s) &&
+				(flags.community_playlists || s.kind !== 'trending_community') &&
+				(everything || homeKinds.has(s.kind!))
+		) ?? []
+	);
 
 	// --- the arrangement the user set in Edit home (personal.ts) --------------------------------
 	// The sections the app builds itself get reserved keys (a YouTube shelf title can't start with
@@ -128,15 +136,14 @@
 		| { id: string; key: string; title: string; shelf: HomeSection };
 	let editing = $state(false);
 	const hidden = $derived(hiddenSections(personal));
-	/** Ours above the feed, in the order they sit on a home nobody has arranged. */
+	/** Ours, in the order they sit on a home nobody has arranged. */
 	const local = $derived<Block[]>([
 		{ id: SHORTCUTS, key: SHORTCUTS, title: t('home.shortcuts') },
 		{ id: RECENT, key: RECENT, title: t('home.jump_back_in') },
 		{ id: FAMILIAR, key: FAMILIAR, title: t('home.familiar_artists') },
+		{ id: LIVE, key: LIVE, title: t('home.live_now') },
 		{ id: FORGOTTEN, key: FORGOTTEN, title: t('home.forgotten_favourites') }
 	]);
-	/** Below the feed until the user moves it. */
-	const live = $derived<Block>({ id: LIVE, key: LIVE, title: t('home.live_now') });
 	/**
 	 * Every section home can show, in the user's order, hidden ones included. Shelves are keyed on
 	 * their kind, the same in every language, but rendered under a positional id, because a feed
@@ -148,27 +155,23 @@
 		const shelves: Block[] = feed.map((s, i) => ({
 			id: `${i}:${s.title}`,
 			key: s.kind ?? s.title,
-			// Our name for it, as on Android: YouTube now calls it "Song mixes", Edit home "Quick picks".
-			// Home only; a mood chip's feed keeps YouTube's titles.
-			title: s.kind === 'quick_picks' && !selected ? t('home.kinds.quick_picks') : s.title,
+			title: s.title,
 			shelf: s
 		}));
-		return selected ? shelves : arrangeSections([...local, ...shelves, live], personal);
+		return selected ? shelves : arrangeSections([...local, ...shelves], personal);
 	});
 	const visible = $derived(selected ? blocks : blocks.filter((b) => !hidden.has(b.key)));
 	/**
 	 * What Edit home lists: ours and every kind home knows, whether or not the feed has sent it yet
 	 * (it arrives a page at a time, and a section can be hidden or moved before the page gets to it).
-	 * Under our own labels, so the list reads the same before anything has loaded. The other shelves
-	 * loaded so far join them, under YouTube's title: only what this feed sent, never a pile of every
-	 * title ever seen (#476).
+	 * Under our own labels, so the list reads the same before anything has loaded. Signed out, the
+	 * other shelves loaded so far join them, under YouTube's title.
 	 */
 	const known = $derived.by(() => {
 		const rows = new Map<string, { key: string; title: string }>();
 		for (const b of local) rows.set(b.key, b);
 		for (const k of HOME_KINDS) rows.set(k, { key: k, title: t(`home.kinds.${k}`) });
 		if (!selected) for (const b of blocks) if (!rows.has(b.key)) rows.set(b.key, b);
-		rows.set(LIVE, live); // last, unless the loop above already placed it
 		return arrangeSections([...rows.values()], personal);
 	});
 
@@ -333,12 +336,13 @@
 
 	/**
 	 * YouTube's "From the community" shelf is already account-personalized, but it isn't tied to what
-	 * the user actually plays *in Limusic*. Swap its items for community playlists searched from
+	 * the user actually plays *in ReMuzik*. Swap its items for community playlists searched from
 	 * their top artists, keeping the shelf's title and position. With no listening signal yet — or if
 	 * the searches fail — YouTube's own items are left exactly as they came. Best-effort: this can
 	 * never fail the page.
 	 */
 	async function cater(page: HomePage, params: string | null) {
+		if (!flags.community_playlists) return;
 		if (params) return; // a mood-filtered feed is the chip's, not the user's
 		if (!page.sections.some((s) => s.kind === 'community')) return;
 		const artists = (await api.topArtists(3).catch(() => [])).map((a) => a.name);
@@ -390,8 +394,8 @@
 	     is the one thing WebKitGTK reliably chokes on. Under it, a short fade instead of a rule. -->
 	<div class="h-px" {@attach stickWatch}></div>
 	<div
-		class="sticky top-0 z-20 flex items-start gap-2 px-6 py-2.5 transition-colors duration-200 {stuck
-			? 'bg-background'
+		class="bleed-x sticky top-0 z-20 flex items-start gap-2 py-2.5 short:py-1.5 transition-colors duration-200 {stuck
+			? 'bg-background before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-background'
 			: ''}"
 	>
 		<!-- Leads the row, ahead of the chips, and never scrolls away with them: the only way into
@@ -441,12 +445,12 @@
 			></div>
 		{/if}
 	</div>
-	<div class="px-6 pb-8 pt-4">
+	<div class="px-4 pb-6 pt-4 short:pt-2">
 		{#snippet shelfSkeletons(n: number)}
 			{#each Array(n) as _, s (s)}
 				<section aria-hidden="true">
-					<Skeleton class="mb-4 h-6 w-44 rounded" />
-					<div class="flex gap-2 overflow-hidden pb-2">
+					<Skeleton class="mb-3 h-6 w-44 rounded" />
+					<div class="flex gap-2 overflow-hidden">
 						{#each Array(6) as _, i (i)}
 							<div class="w-40 shrink-0"><MediaCardSkeleton /></div>
 						{/each}
@@ -457,17 +461,18 @@
 		<!-- One ordered column, so the sections the app builds itself sit among YouTube's shelves
 		     instead of above them, and a drag in Edit home can put any of them anywhere.
 		     Space is the only thing between sections, no rules (#319), so it has to be generous:
-		     any closer than gap-12 and a heading reads as the caption of the row above it. -->
-		<div class="content-in flex flex-col gap-12">
+		     any closer than gap-6 and a heading reads as the caption of the row above it. -->
+		<div class="content-in flex flex-col gap-6">
 			{#each visible as block (block.id)}
-				{#if block.shelf}
+				{#if block.shelf && block.shelf.kind === 'community' && !flags.community_playlists}
+					<!-- switched off remotely -->
+				{:else if block.shelf}
 					<Shelf
-						title={block.title}
+						title={block.shelf.title}
 						items={block.shelf.items}
 						queueAll={false}
 						size={personal.home.cards}
 						community={block.shelf.kind === 'community'}
-						icon={block.shelf.kind === 'listen_again' ? IterationCcwIcon : undefined}
 						onMore={block.shelf.moreBrowseId ? () => showMore(block.shelf!) : undefined}
 					/>
 				{:else if block.key === SHORTCUTS}
@@ -487,7 +492,7 @@
 					<!-- Hold the slot open while the crawl runs, so landing the shelf doesn't shove the feed
 					     down under the reader's cursor. -->
 					<div aria-hidden="true">
-						<Skeleton class="mb-4 h-6 w-52 rounded" />
+						<Skeleton class="mb-3 h-6 w-52 rounded" />
 						<div class="columns-1 gap-x-6 md:columns-2 xl:columns-3">
 							{#each Array(15) as _, i (i)}
 								<div class="break-inside-avoid"><TrackRowSkeleton /></div>
@@ -517,13 +522,13 @@
 				<div class="flex flex-col items-center gap-3 py-20 text-center">
 					<HugeiconsIcon icon={MusicNote01Icon} class="h-8 w-8 text-muted-foreground/40" />
 					<p class="max-w-sm text-sm text-muted-foreground">
-						{auth.account?.signedIn
+						{auth.account?.signedIn || !flags.sign_in
 							? t('home.feed_empty')
 							: t('home.signed_out_hint')}
 					</p>
 					{#if auth.account?.signedIn}
 						<Button variant="outline" size="sm" onclick={() => load(selected)}>{t('common.try_again')}</Button>
-					{:else}
+					{:else if flags.sign_in}
 						<Button size="sm" onclick={() => api.loginWebview()}>{t('common.sign_in_google')}</Button>
 					{/if}
 				</div>
@@ -537,11 +542,11 @@
 				{:else}
 					<!-- The loader only while a page is actually in flight; the sentinel above it is what
 					     triggers the fetch when it scrolls into range. -->
-					<div class="flex flex-col gap-12" aria-busy={loadingMore}>
+					<div class="flex flex-col gap-6" aria-busy={loadingMore}>
 						<!-- Remounted per page: a page whose shelves home doesn't show leaves the sentinel
 						     in view, and the observer only fires on entering it. -->
 						{#key home.sections.length}<div {@attach sentinel}></div>{/key}
-						{#if loadingMore}<div class="flex justify-center py-10"><LimusicLoader /></div>{/if}
+						{#if loadingMore}<div class="flex justify-center py-10"><ReMuzikLoader /></div>{/if}
 					</div>
 				{/if}
 			{/if}

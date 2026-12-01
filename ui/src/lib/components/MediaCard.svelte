@@ -2,7 +2,7 @@
 	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import { PlayIcon, ListRestartIcon } from '@hugeicons/core-free-icons';
 	import LogoMark from './LogoMark.svelte';
-	import LimusicLoader from './LimusicLoader.svelte';
+	import ReMuzikLoader from './ReMuzikLoader.svelte';
 	import { ON_REPEAT_ID } from '$lib/api';
 	import type { BrowseItem } from '$lib/api';
 	import { thumb } from '$lib/thumb';
@@ -134,9 +134,9 @@
 					<!-- A fade only: the slide it used to have is a transform transition (see above). -->
 					<button
 						data-card-play
-						class="absolute flex cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground opacity-0 shadow-lg transition-opacity duration-200 ease-out group-hover:shown focus-visible:shown {compact
-							? 'bottom-1.5 right-1.5 h-7 w-7'
-							: 'bottom-2 right-2 h-9 w-9'} {playing ? 'shown!' : ''}"
+						class="absolute flex cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground opacity-90 shadow-lg {compact
+							? 'bottom-1.5 right-1.5 h-8 w-8'
+							: 'bottom-2 right-2 h-10 w-10'} {playing ? 'opacity-100' : ''}"
 						disabled={playing}
 						aria-label={t('player.play')}
 						onclick={(e) => {
@@ -145,7 +145,7 @@
 						}}
 					>
 						{#if playing}
-							<LimusicLoader class="{compact ? 'size-5' : 'size-6'} text-primary-foreground" />
+							<ReMuzikLoader class="{compact ? 'size-5' : 'size-6'} text-primary-foreground" />
 						{:else}
 							<HugeiconsIcon icon={PlayIcon} class={compact ? 'h-3 w-3' : 'h-4 w-4'} />
 						{/if}
@@ -174,6 +174,6 @@
 	     hovered. At 90% over artwork there is nothing left to blur that you can see. -->
 	<ItemMenu
 		{item}
-		triggerClass="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-background/90 text-foreground opacity-0 shadow-md transition hover:bg-background focus-visible:shown group-hover:shown cursor-pointer"
+		triggerClass="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-background/90 text-foreground shadow-md cursor-pointer"
 	/>
 </div>

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "com.remuzik.app",
+  "app": {
+    "windows": [
+      {
+        "create": false,
+        "title": "ReMuzik",
+        "visible": true,
+        "transparent": false,
+        "decorations": true,
+        "fullscreen": false,
+        "backgroundColor": "#1A0309"
+      }
+    ]
+  }
+}

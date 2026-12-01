@@ -31,3 +31,21 @@ rustypipe_reports/
 /plans
 scripts/bench.sh
 scripts/triage.py
+
+# Secrets and per-developer config — never committed
+.env
+.env.*
+!.env.example
+*.keys
+/src-tauri/lastfm.keys
+GoogleService-Info.plist
+google-services.json
+*.p8
+*.p12
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+*.pem
+*.jks
+*.keystore

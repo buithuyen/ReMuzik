@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "limusic",
-  "version": "1.5.0-rc.2",
-  "identifier": "com.limusic.desktop",
+  "productName": "ReMuzik",
+  "version": "0.1.0",
+  "identifier": "com.remuzik.app",
   "build": {
     "frontendDist": "../ui/build",
     "devUrl": "http://localhost:5183",
@@ -13,10 +13,10 @@
     "windows": [
       {
         "create": false,
-        "title": "Limusic",
+        "title": "ReMuzik",
         "width": 1200,
         "height": 800,
-        "minWidth": 640,
+        "minWidth": 900,
         "minHeight": 620,
         "resizable": true,
         "fullscreen": false,
@@ -57,19 +57,14 @@
         "depends": ["libwebkit2gtk-4.1-0", "libmpv2", "libc6 (>= 2.39)"]
       },
       "rpm": {
-        "depends": [
-          "libappindicator-gtk3",
-          "mpv-libs",
-          "libssl.so.3()(64bit)",
-          "libcrypto.so.3()(64bit)"
-        ]
+        "depends": ["libappindicator-gtk3", "mpv-libs"]
       }
     }
   },
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://github.com/SimoHypers/limusic/releases/latest/download/latest.json"
+        "https://github.com/buithuyen/ReMuzik/releases/latest/download/latest.json"
       ],
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk0MENDMzA1NUFGMDI0NTQKUldSVUpQQmFCY01NbENPbW9XOTRvVU9YQ2lCQytOU2RyeDhHNFhkWHlNc1dITkFmbkd1ZTBlM1gK",
       "windows": {

@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+	import { parallax } from '$lib/gestures';
 	// Listening stats (#396): how much, what and when, from the plays this device has counted. One
 	// local query per visit, range switch or new song (`listening_stats` in Rust); the only network
 	// is the top artists' photos, through the same cache as the artist pages.
@@ -211,10 +212,11 @@
 
 <!-- isolate: the header's artwork sits at -z-10 and must stay inside this page (see HomeHero). -->
 <div class="relative isolate">
-	<header class="relative">
+	<header class="relative" style="margin-top: calc(-1 * env(safe-area-inset-top)); padding-top: env(safe-area-inset-top)">
 		<div
 			class="art-wash pointer-events-none absolute inset-x-0 top-0 -z-10 h-[28rem] overflow-hidden"
 			aria-hidden="true"
+			{@attach parallax()}
 		>
 			{#if cover && !artFailed}
 				<!-- 96px: blur-2xl throws away every detail bigger than a few pixels anyway. -->
@@ -238,25 +240,29 @@
 			></div>
 		</div>
 
-		<div class="flex flex-wrap items-center justify-between gap-4 px-6 pt-10">
-			<h1 class="font-heading text-2xl font-bold tracking-tight">{t('stats.title')}</h1>
+		<div class="flex flex-col gap-3 px-4 pt-4 short:gap-2 short:pt-2">
+			<h1 class="font-heading text-2xl font-bold tracking-tight short:text-xl">{t('stats.title')}</h1>
 			{#if stats?.firstAt}
 				<Tabs.Root value={range} onValueChange={(v) => (range = v as Range)}>
-					<Tabs.List>
-						{#each RANGES as r (r)}
-							<Tabs.Trigger value={r} class="px-3">{t(`stats.ranges.${r}`)}</Tabs.Trigger>
-						{/each}
-					</Tabs.List>
+					<div class="rail -mx-4 px-4">
+						<Tabs.List class="h-auto w-max min-w-full justify-start gap-1 bg-transparent p-0">
+							{#each RANGES as r (r)}
+								<Tabs.Trigger value={r} class="min-h-9 shrink-0 rounded-full px-3.5"
+									>{t(`stats.ranges.${r}`)}</Tabs.Trigger
+								>
+							{/each}
+						</Tabs.List>
+					</div>
 				</Tabs.Root>
 			{/if}
 		</div>
 
 		{#if stats?.firstAt}
-			<div class="content-in px-6 pt-6">
-				<p class="font-heading text-6xl font-bold leading-none tracking-tight tabular-nums sm:text-7xl">
+			<div class="content-in px-4 pt-5">
+				<p class="font-heading text-5xl font-bold leading-none tracking-tight tabular-nums">
 					{#each total as part, i (i)}
 						<span>{part.n}</span><span
-							class="ml-1 mr-4 text-3xl font-semibold text-muted-foreground last:mr-0 sm:text-4xl"
+							class="ml-1 mr-3 text-2xl font-semibold text-muted-foreground last:mr-0"
 							>{part.unit}</span
 						>
 					{/each}
@@ -264,14 +270,12 @@
 				<p class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
 					<span>{summary}</span>
 					{#if delta !== null && shown !== 'all'}
-						<!-- Less listening isn't bad news, so a drop is quiet rather than red. -->
 						<span
 							class="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums {delta >=
 							0
 								? 'bg-primary/10 text-primary'
 								: 'bg-foreground/[0.06] text-foreground/70'}"
 						>
-							<!-- altIcon/showAlt, not a ternary: `icon` is read once at mount. -->
 							<HugeiconsIcon
 								icon={ArrowUpRight01Icon}
 								strokeWidth={STROKE}
@@ -285,7 +289,7 @@
 					{/if}
 				</p>
 			</div>
-			<div class="content-in grid grid-cols-2 gap-3 px-6 pt-8 lg:grid-cols-4">
+			<div class="content-in grid grid-cols-2 gap-3 px-4 pt-6">
 				{@render tile(PlayCircleIcon, t('stats.plays'), num.format(stats.plays))}
 				{@render tile(
 					MusicNote01Icon,
@@ -306,22 +310,21 @@
 				)}
 			</div>
 		{:else if !stats && !error}
-			<div class="px-6 pt-6" aria-hidden="true">
-				<Skeleton class="h-16 w-72 rounded-lg" />
-				<Skeleton class="mt-4 h-4 w-56 rounded" />
-				<div class="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+			<div class="px-4 pt-6" aria-hidden="true">
+				<Skeleton class="h-14 w-56 rounded-lg" />
+				<Skeleton class="mt-4 h-4 w-48 rounded" />
+				<div class="mt-8 grid grid-cols-2 gap-3">
 					{#each Array(4) as _, i (i)}<Skeleton class="h-[5.25rem] rounded-2xl" />{/each}
 				</div>
-				<Skeleton class="mt-12 h-56 w-full rounded-2xl" />
+				<Skeleton class="mt-12 h-48 w-full rounded-2xl" />
 			</div>
 		{/if}
 	</header>
 
 	{#if error && !stats}
-		<div class="px-6 pt-6"><ErrorState message={error} onRetry={() => load(range)} /></div>
+		<div class="px-4 pt-6"><ErrorState message={error} onRetry={() => load(range)} /></div>
 	{:else if stats && !stats.firstAt}
-		<!-- Nothing counted yet: say what this page becomes, rather than a wall of zeros. -->
-		<div class="content-in flex flex-col items-center gap-3 px-6 py-24 text-center">
+		<div class="content-in flex flex-col items-center gap-3 px-4 py-20 text-center">
 			<div class="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
 				<HugeiconsIcon strokeWidth={STROKE} icon={Chart02Icon} class="h-8 w-8" />
 			</div>
@@ -330,7 +333,7 @@
 			<p class="max-w-sm text-xs text-muted-foreground/70">{t('stats.on_device')}</p>
 		</div>
 	{:else if stats}
-		<div class="content-in flex flex-col gap-12 px-6 pb-10 pt-12">
+		<div class="content-in flex flex-col gap-8 px-4 pb-6 pt-6">
 			<section>
 				<SectionHeading strokeWidth={STROKE} title={t('stats.activity')} icon={Chart02Icon} />
 				<div class="mb-4 flex flex-wrap gap-x-10 gap-y-3">

@@ -195,7 +195,7 @@ export interface HomePage {
  * like any other playlist; the only thing the UI does differently is draw an icon cover, because
  * a playlist built from local play counts has no artwork of its own.
  */
-export const ON_REPEAT_ID = 'LIMUSIC_ON_REPEAT';
+export const ON_REPEAT_ID = 'REMUZIK_ON_REPEAT';
 
 /**
  * Liked Music's browseId. YouTube edits this one through the rating endpoint, not `edit_playlist`,
@@ -384,7 +384,7 @@ export const searchSuggestions = (query: string) =>
 /** Filtered "Show more" card search for one category (albums / artists / playlists). */
 export const searchCards = (query: string, category: 'albums' | 'artists' | 'playlists') =>
 	invoke<BrowseItem[]>('search_cards', { query, category });
-export const play = (item: SongItem) => invoke<void>('play', { item });
+export const play = (item: SongItem) => (haptic('light'), invoke<void>('play', { item }));
 /** `start` (seconds) opens the track that far in, for a timecode link. */
 export const playIndex = (index: number, start?: number) =>
 	invoke<void>('play_index', { index, start });
@@ -412,21 +412,40 @@ export const addToQueue = (items: SongItem[], from?: string, continuation?: stri
 	invoke<void>('add_to_queue', { items, from, continuation });
 /** Clear every upcoming track added by hand, with Play next or Add to queue. */
 export const clearQueued = () => invoke<void>('clear_queued');
-export const nextTrack = () => invoke<void>('next_track');
-export const prevTrack = () => invoke<void>('prev_track');
+/** A tap from the Taptic Engine for a pressed control. iPhone and iPad only: elsewhere nothing is
+ *  sent. Fire and forget; a haptic is never worth waiting for or failing over. */
+const IOS = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent);
+let lastBuzz = 0;
+export const haptic = (kind: 'light' | 'medium' | 'selection' | 'success') => {
+	if (!IOS) return;
+	// One tap per press: a control with its own haptic and the app-wide tap on every button would
+	// otherwise fire twice, the second one muddying the first.
+	const now = performance.now();
+	if (now - lastBuzz < 80) return;
+	lastBuzz = now;
+	void invoke('haptic', { kind }).catch(() => {});
+};
+export const nextTrack = () => (haptic('medium'), invoke<void>('next_track'));
+export const prevTrack = () => (haptic('medium'), invoke<void>('prev_track'));
 /** Put back the queue a click replaced, at the track and position it was left at. Previous does
  *  this too, but only from the top of a track. */
 export const backToPrevious = () => invoke<void>('back_to_previous');
-export const toggleShuffle = () => invoke<void>('toggle_shuffle');
-export const setRepeat = (mode: RepeatMode) => invoke<void>('set_repeat', { mode });
-export const togglePause = () => invoke<void>('toggle_pause');
+export const toggleShuffle = () => (haptic('selection'), invoke<void>('toggle_shuffle'));
+export const setRepeat = (mode: RepeatMode) => (haptic('selection'), invoke<void>('set_repeat', { mode }));
+export const togglePause = () => (haptic('medium'), invoke<void>('toggle_pause'));
 export const seek = (position: number) => invoke<void>('seek', { position });
 export const setVolume = (volume: number) => invoke<void>('set_volume', { volume });
+
+export type SleepTimerStatus = { active: boolean; endsAt: number | null; endOfTrack: boolean };
+/** Start/replace the sleep timer; no arguments (or 0 minutes and no end-of-track) cancels it. */
+export const setSleepTimer = (minutes?: number, endOfTrack?: boolean) =>
+	invoke<SleepTimerStatus>('set_sleep_timer', { minutes: minutes ?? null, endOfTrack: endOfTrack ?? false });
+export const getSleepTimer = () => invoke<SleepTimerStatus>('get_sleep_timer');
+export const onSleepTimer = (cb: (s: SleepTimerStatus) => void): Promise<UnlistenFn> =>
+	listen<SleepTimerStatus>('sleep-timer', (e) => cb(e.payload));
 export const setKaraoke = (enabled: boolean) => invoke<void>('set_karaoke', { enabled });
 /** Microsoft's permalink for the latest x64 VC++ runtime (karaoke's ONNX Runtime needs >= 14.44). */
 export const VC_REDIST_URL = 'https://aka.ms/vc14/vc_redist.x64.exe';
-/** The permanent invite: it hands out the User role, a member's own invite doesn't. */
-export const DISCORD_URL = 'https://discord.gg/jWWydPV3FF';
 export type KaraokeDevice = 'auto' | 'cpu' | 'gpu';
 export type KaraokeModelId = 'light' | 'balanced' | 'best';
 
@@ -515,7 +534,7 @@ export const setPlaybackParams = (speed: number, semitones: number, reverb: Reve
 export const onPlaybackParams = (cb: (p: { speed: number; semitones: number; reverb: Reverb }) => void) =>
 	listen<{ speed: number; semitones: number; reverb: Reverb }>('playback-params', (e) => cb(e.payload));
 export const getQueue = () => invoke<QueueState>('get_queue');
-/** A `limusicvideo://` URL for the track's music video, or null when there isn't one. `maxHeight`
+/** A `remuzikvideo://` URL for the track's music video, or null when there isn't one. `maxHeight`
  *  caps the picture at what the box on screen can actually show. The bytes are proxied through
  *  Rust; the webview never sees a googlevideo URL. */
 export const videoStream = (videoId: string, maxHeight: number) =>
@@ -556,17 +575,22 @@ export interface PlaybackSnapshot {
 }
 export const getPlayback = () => invoke<PlaybackSnapshot>('get_playback');
 
+/** Linux: whether the page covers the window's whole rectangle (no rounded corners, no video
+ *  hole), so the shell can drop the webview's alpha channel. A no-op elsewhere. */
+export const setWebviewOpaque = (opaque: boolean) =>
+	invoke<void>('set_webview_opaque', { opaque });
+
 // --- settings (context/11) -----------------------------------------------------------------
 export const getSettings = () => invoke<Record<string, string>>('get_settings');
 export const setSetting = (key: string, value: string) =>
 	invoke<void>('set_setting', { key, value });
+/** Hand home's arrangement to the native side, so CarPlay can show the same one. */
+export const setHomeLayout = (layout: { order: string[]; hidden: string[]; chips: boolean }) =>
+	invoke<void>('set_home_layout', { layout });
 /** Streamable client keys for the "disabled clients" setting. */
 export const getStreamClients = () => invoke<string[]>('get_stream_clients');
 /** Wipe both cache tiers (URL cache + mpv on-disk audio cache). */
 export const clearCaches = () => invoke<void>('clear_caches');
-/** Bytes on disk by kind, for Settings > Data & storage (#705). */
-export type StorageUsage = Record<'library' | 'audio' | 'karaoke' | 'models' | 'web' | 'other', number>;
-export const storageUsage = () => invoke<StorageUsage>('storage_usage');
 /** Set the app icon to a PNG the user picked, or restore the bundled one with `null` (#173). */
 export const setAppIcon = (path: string | null) => invoke<void>('set_app_icon', { path });
 /** Path to the custom app icon, granted to the asset protocol. `null` when the bundled one is in use. */
@@ -616,7 +640,7 @@ export const openExternal = (url: string) => invoke<void>('open_external', { url
 /** Real quit (not close-to-tray). Same path as the tray's Quit item. */
 export const quitApp = () => invoke<void>('quit_app');
 
-/** Environment + the redacted tail of `limusic.log`, for pasting into a bug report. */
+/** Environment + the redacted tail of `remuzik.log`, for pasting into a bug report. */
 export const diagnostics = () => invoke<string>('diagnostics');
 /** Just the environment block, for prefilling the GitHub bug form. */
 export const diagnosticsSummary = () => invoke<string>('diagnostics_summary');
@@ -1005,7 +1029,7 @@ export const unblockArtist = (key: string) => invoke<BlockedArtist[]>('unblock_a
 // --- write actions (context/01 ✎) ----------------------------------------------------------
 /** Like, dislike, or clear the rating. YouTube's three states are mutually exclusive, so a dislike
  *  un-likes in the same call. */
-export const rate = (videoId: string, rating: Rating) => invoke<void>('rate', { videoId, rating });
+export const rate = (videoId: string, rating: Rating) => (haptic('success'), invoke<void>('rate', { videoId, rating }));
 /** What `addToPlaylist` rejects with when the playlist belongs to someone else. */
 export const PLAYLIST_NOT_EDITABLE = 'not_editable';
 /** `false` = the playlist already had this track, so YouTube added nothing. */
@@ -1083,8 +1107,6 @@ export interface ImportResult {
 	removed: number;
 }
 export interface ImportSnapshot {
-	/** The job's generation: newer jobs, higher numbers. */
-	gen: number;
 	phase: ImportPhase;
 	/** Distinct tracks across every list being imported. */
 	total: number;
@@ -1092,14 +1114,7 @@ export interface ImportSnapshot {
 	matched: number;
 	check: number;
 	missing: number;
-	/** `linked`: read off a link, so it can be kept up to date with Spotify. */
-	lists: {
-		kind: ImportListKind;
-		name: string;
-		count: number;
-		cover?: string | null;
-		linked: boolean;
-	}[];
+	lists: { kind: ImportListKind; name: string; count: number; cover?: string | null }[];
 	/** The last few tracks matched, newest first. */
 	recent: { title: string; artists: string; tier: ImportTier; thumbnail?: string | null }[];
 	/** While creating: steps done, steps in all. */
@@ -1110,8 +1125,6 @@ export interface ImportSnapshot {
 	results: ImportResult[];
 	/** Set when this is an "Update from Spotify" of that playlist rather than an import. */
 	update?: string | null;
-	/** An update the background check started, not the user. */
-	auto: boolean;
 }
 export interface ImportRow {
 	key: string;
@@ -1144,19 +1157,12 @@ export const importRows = (tier: ImportTier) => invoke<ImportRow[]>('import_rows
 /** `null` leaves the track out. A song picked here is remembered for every later import. */
 export const importPick = (key: string, song: SongItem | null) =>
 	invoke<ImportSnapshot>('import_pick', { key, song });
-export const importCreate = (options: {
-	names?: Record<number, string>;
-	local?: boolean;
-	/** Keep the lists read off a link up to date with Spotify on their own. */
-	auto?: boolean;
-}) => invoke<void>('import_create', { options });
+export const importCreate = (options: { names?: Record<number, string>; local?: boolean }) =>
+	invoke<void>('import_create', { options });
 /** Stops a running import, or puts away a finished one. */
 export const importCancel = () => invoke<void>('import_cancel');
-/** The Spotify link a playlist was imported from, and whether it updates by itself. */
 export const importSource = (playlistId: string) =>
-	invoke<{ url: string; auto: boolean } | null>('import_source', { playlistId });
-export const importSetAuto = (playlistId: string, on: boolean) =>
-	invoke<void>('import_set_auto', { playlistId, on });
+	invoke<string | null>('import_source', { playlistId });
 export const importUpdate = (playlistId: string) =>
 	invoke<ImportSnapshot>('import_update', { playlistId });
 export const importResolve = (link: string) => invoke<ImportResolved>('import_resolve', { link });
@@ -1213,7 +1219,7 @@ export const onQueueAppended = (cb: (q: QueueAppended) => void): Promise<Unliste
 /** Main window shown/hidden (close-to-tray, the mini player). WebKitGTK never tells the page. */
 export const onUiVisible = (cb: (v: boolean) => void): Promise<UnlistenFn> =>
 	listen<boolean>('ui-visible', (e) => cb(e.payload));
-/** `limusic-app <link>` (#348): the arguments a cold launch was given, handed over once... */
+/** `remuzik-app <link>` (#348): the arguments a cold launch was given, handed over once... */
 export const takeLaunchArgs = () => invoke<string[]>('take_launch_args');
 /** ...and those of a second launch while this one runs. */
 export const onOpenLink = (cb: (args: string[]) => void): Promise<UnlistenFn> =>
@@ -1367,11 +1373,9 @@ export interface LimusicAccount {
 	avatar_url: string | null;
 	score: number;
 	joined_at: number;
-	role: 'user' | 'reviewer' | 'lead' | 'admin' | '';
+	role: 'user' | 'reviewer' | 'admin' | '';
 	trusted: boolean;
 	can_review: boolean;
-	/** Reviewers' notes on this account's lyrics not read yet. */
-	unread_notes: number;
 }
 export interface LimusicAccountState {
 	/** There is a session: an anonymous one counts. */
@@ -1458,8 +1462,6 @@ export interface LimusicQueueItem {
 	kind: string;
 	created_at: number;
 	reports: number;
-	/** Another reviewer who has it open. */
-	reviewing?: string | null;
 }
 export interface LimusicQueue {
 	items: LimusicQueueItem[];
@@ -1481,16 +1483,10 @@ export interface LimusicRevision {
 	created_at: number;
 	/** The submitted lines, ready for `LyricsView`'s `preview`. */
 	lyrics: Lyrics | null;
-	/** The author's revisions that went live, and those a reviewer rejected. Absent for mirrored ones. */
-	author_record: { approved: number; rejected: number } | null;
 }
 /** Oldest first, 50 a page. */
 export const limusicReviewQueue = (after?: number) =>
 	invoke<LimusicQueue>('limusic_review_queue', { after: after ?? null });
-/** Mark the submission this reviewer has open, null to let go. Resolves with another reviewer who
- *  has it already (this one then holds nothing), else null. */
-export const limusicReviewClaim = (revision: number | null) =>
-	invoke<{ by: string; since: number } | null>('limusic_review_claim', { revision });
 export const limusicReviewRevision = (revision: number) =>
 	invoke<LimusicRevision>('limusic_review_revision', { revision });
 /** The song's live community lyric from the service itself (never a lyrics provider), or null. */
@@ -1498,68 +1494,8 @@ export const limusicLiveLyrics = (videoId: string) =>
 	invoke<Lyrics | null>('limusic_live_lyrics', { videoId });
 /** Resolves with the service's status: `published`, `rejected`, or `reverted` (a live lyric taken
  *  down). An approval also replaces the song's cached lyric here. */
-export const limusicReview = (
-	revision: number,
-	videoId: string,
-	verdict: 'approve' | 'reject',
-	reason?: string,
-	/** With an approval of a pending revision: the reviewer's fix, live in place of what was sent. */
-	lines?: LyricLine[]
-) => invoke<string>('limusic_review', { revision, videoId, verdict, reason: reason ?? null, lines: lines ?? null });
-/** A reviewer turned down my latest version of a song, and nothing went live after it. */
-export interface LimusicRejection {
-	/** That version, which `limusicReviewRevision` still returns to its author. */
-	revision: number;
-	reason: string | null;
-	at: number | null;
-}
-export const limusicMyRejection = (videoId: string) =>
-	invoke<LimusicRejection | null>('limusic_my_rejection', { videoId });
-/** One linked account on the lyrics team page (admins only). */
-export interface LimusicMember {
-	handle: string;
-	avatar_url: string | null;
-	role: 'user' | 'reviewer' | 'lead' | 'admin';
-	banned: boolean;
-	score: number;
-	approved: number;
-	rejected: number;
-	joined_at: number;
-	/** This is the admin looking: no controls on it. */
-	you: boolean;
-	/** How this account reviews. Null from an older service. */
-	reviews: LimusicReviewStats | null;
-}
-export interface LimusicReviewStats {
-	total: number;
-	approved: number;
-	fixed: number;
-	rejected: number;
-	taken_down: number;
-	/** Its approvals that were taken down since. */
-	overturned: number;
-	last_30_days: number;
-	last_at: number | null;
-}
-/** What a reviewer decided about my lyrics, never who. */
-export interface LimusicNote {
-	id: number;
-	revision: number;
-	video_id: string;
-	title: string;
-	artist: string;
-	verdict: 'approve' | 'reject' | 'takedown';
-	fixed: boolean;
-	reason: string | null;
-	at: number;
-	unread: boolean;
-}
-export const limusicNotes = () => invoke<LimusicNote[]>('limusic_notes');
-export const limusicNotesSeen = (last: number) => invoke<void>('limusic_notes_seen', { last });
-/** Staff then contributors with points for an empty `q`, else the handles holding it. */
-export const limusicAdminAccounts = (q: string) => invoke<LimusicMember[]>('limusic_admin_accounts', { q });
-export const limusicAdminUpdate = (handle: string, change: { role?: LimusicMember['role']; banned?: boolean }) =>
-	invoke<LimusicMember>('limusic_admin_update', { handle, role: change.role ?? null, banned: change.banned ?? null });
+export const limusicReview = (revision: number, videoId: string, verdict: 'approve' | 'reject', reason?: string) =>
+	invoke<string>('limusic_review', { revision, videoId, verdict, reason: reason ?? null });
 /** Puts an earlier revision of the song back, or `null` for no lyric. Resolves with the live one. */
 export const limusicRevert = (videoId: string, toRevision: number | null, reason?: string) =>
 	invoke<number | null>('limusic_revert', { videoId, toRevision, reason: reason ?? null });
@@ -1650,8 +1586,8 @@ export interface ListenBrainzState {
 }
 export const listenbrainzStatus = () => invoke<ListenBrainzState>('listenbrainz_status');
 /** Validates the pasted user token and stores it. Rejects on a bad token or no network. */
-export const listenbrainzConnect = (token: string, url?: string) =>
-	invoke<void>('listenbrainz_connect', { token, url });
+export const listenbrainzConnect = (token: string) =>
+	invoke<void>('listenbrainz_connect', { token });
 export const listenbrainzDisconnect = () => invoke<void>('listenbrainz_disconnect');
 export const onListenBrainzState = (cb: (s: ListenBrainzState) => void): Promise<UnlistenFn> =>
 	listen<ListenBrainzState>('listenbrainz-state', (e) => cb(e.payload));
@@ -1742,9 +1678,8 @@ export interface LinkDevice {
 	playing: boolean;
 }
 export interface LinkState {
-	/** `off`: no link. `unsupported`: a server of the user's own predates linking and never
-	 *  answered. `unreachable`: no code came back in time, the network is in the way. */
-	status: 'off' | 'connecting' | 'connected' | 'unsupported' | 'unreachable';
+	/** `off`: no link. `unsupported`: the server predates linking and never answered. */
+	status: 'off' | 'connecting' | 'connected' | 'unsupported';
 	error: string | null;
 	/** The server the link was made on; empty means the default. */
 	server: string;

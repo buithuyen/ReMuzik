@@ -86,9 +86,6 @@ pub struct CachedStream {
     /// lookahead caches the next track and a non-gapless advance then re-resolves it. Issue #83.
     pub ping_url: Option<String>,
     pub ping_client: Option<String>,
-    /// The watch-time URL from the same tracking block (#764). All three go together: a ping is
-    /// good for one play, so [`Db::forget_stream_ping`] clears them once it has been sent.
-    pub watchtime_url: Option<String>,
     /// The client whose URL this is ("WEB_REMIX", "VISIONOS", ...), so a replay can rebuild the
     /// headers the URL was validated under (the User-Agent is per client; the wrong one is a 403)
     /// and a failure toast can name it. `ping_client` is not a substitute: the orchestrator prefers
@@ -302,8 +299,6 @@ impl Db {
         }
         // Podcast episode (#500). No wipe: a NULL defers to the queue row, which episode pages flag.
         let _ = conn.execute("ALTER TABLE stream_url_cache ADD COLUMN is_episode INTEGER", []);
-        // Watch-time URL (#764). No wipe: a NULL means that one play reports no watch time.
-        let _ = conn.execute("ALTER TABLE stream_url_cache ADD COLUMN watchtime_url TEXT", []);
         // Sweep dead stream URLs here as well as on write. `put_stream` only runs on a cache miss,
         // so a session spent replaying cached tracks never triggers one, and the backlog that
         // built up before anything pruned at all (1803 rows, 1772 of them expired, on a real
@@ -475,19 +470,6 @@ impl Db {
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             [key, value],
         );
-    }
-
-    /// Every setting whose key starts with `prefix`, as `(key, value)`.
-    pub fn settings_with_prefix(&self, prefix: &str) -> Vec<(String, String)> {
-        let conn = self.0.lock().unwrap();
-        let Ok(mut stmt) =
-            conn.prepare("SELECT key, value FROM settings WHERE substr(key, 1, length(?1)) = ?1")
-        else {
-            return Vec::new();
-        };
-        stmt.query_map([prefix], |r| Ok((r.get(0)?, r.get(1)?)))
-            .map(|rows| rows.flatten().collect())
-            .unwrap_or_default()
     }
 
     pub fn delete_setting(&self, key: &str) {
@@ -728,8 +710,18 @@ impl Db {
     /// Return the cached URL only if still valid (`expires_at` in the future). context/11.
     pub fn get_stream(&self, video_id: &str, now: i64) -> Option<CachedStream> {
         let conn = self.0.lock().unwrap();
+        // iOS's AVPlayer cannot decode WebM (Opus/Vorbis audio itags 171, 249, 250, 251): an entry
+        // cached by an older build, or by a client that picked one, would play as an error until it
+        // expired. Treat those as misses so the track resolves again to an MP4/AAC stream.
+        #[cfg(target_os = "ios")]
+        const SKIP_WEBM: &str = " AND itag NOT IN (171, 249, 250, 251)";
+        #[cfg(not(target_os = "ios"))]
+        const SKIP_WEBM: &str = "";
+        let sql = format!(
+            "SELECT url, itag, expires_at, loudness_db, is_video, ping_url, ping_client, client, is_episode FROM stream_url_cache WHERE video_id = ?1 AND expires_at > ?2{SKIP_WEBM}"
+        );
         conn.query_row(
-            "SELECT url, itag, expires_at, loudness_db, is_video, ping_url, ping_client, client, is_episode, watchtime_url FROM stream_url_cache WHERE video_id = ?1 AND expires_at > ?2",
+            &sql,
             rusqlite::params![video_id, now],
             |r| {
                 Ok(CachedStream {
@@ -742,20 +734,10 @@ impl Db {
                     ping_client: r.get(6)?,
                     client: r.get(7)?,
                     is_episode: r.get(8)?,
-                    watchtime_url: r.get(9)?,
                 })
             },
         )
         .ok()
-    }
-
-    /// The cached tracking block has been used: the next play of this URL fetches its own (#764).
-    pub fn forget_stream_ping(&self, video_id: &str) {
-        let conn = self.0.lock().unwrap();
-        let _ = conn.execute(
-            "UPDATE stream_url_cache SET ping_url = NULL, ping_client = NULL, watchtime_url = NULL WHERE video_id = ?1",
-            [video_id],
-        );
     }
 
     /// Drop a cached URL (e.g. it 403'd on the real GET). context/06 §2.
@@ -773,8 +755,8 @@ impl Db {
     pub fn put_stream(&self, video_id: &str, row: &CachedStream, now: i64) {
         let conn = self.0.lock().unwrap();
         let _ = conn.execute(
-            "INSERT INTO stream_url_cache(video_id, url, itag, expires_at, loudness_db, is_video, ping_url, ping_client, client, is_episode, watchtime_url) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-             ON CONFLICT(video_id) DO UPDATE SET url = excluded.url, itag = excluded.itag, expires_at = excluded.expires_at, loudness_db = excluded.loudness_db, is_video = excluded.is_video, ping_url = excluded.ping_url, ping_client = excluded.ping_client, client = excluded.client, is_episode = excluded.is_episode, watchtime_url = excluded.watchtime_url",
+            "INSERT INTO stream_url_cache(video_id, url, itag, expires_at, loudness_db, is_video, ping_url, ping_client, client, is_episode) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT(video_id) DO UPDATE SET url = excluded.url, itag = excluded.itag, expires_at = excluded.expires_at, loudness_db = excluded.loudness_db, is_video = excluded.is_video, ping_url = excluded.ping_url, ping_client = excluded.ping_client, client = excluded.client, is_episode = excluded.is_episode",
             rusqlite::params![
                 video_id,
                 row.url,
@@ -785,8 +767,7 @@ impl Db {
                 row.ping_url,
                 row.ping_client,
                 row.client,
-                row.is_episode,
-                row.watchtime_url
+                row.is_episode
             ],
         );
         let _ = conn.execute("DELETE FROM stream_url_cache WHERE expires_at <= ?1", [now]);
@@ -1302,20 +1283,6 @@ impl Db {
         Ok(())
     }
 
-    /// Put the playlist's rows in this order (row ids). Scoped to the playlist like the removal.
-    pub fn order_local_playlist(&self, id: i64, rows: &[i64], now: i64) -> rusqlite::Result<()> {
-        let mut conn = self.0.lock().unwrap();
-        let tx = conn.transaction()?;
-        for (pos, row) in rows.iter().enumerate() {
-            tx.execute(
-                "UPDATE local_playlist_tracks SET pos = ?1 WHERE playlist_id = ?2 AND id = ?3",
-                [pos as i64, id, *row],
-            )?;
-        }
-        tx.execute("UPDATE local_playlists SET updated_at = ?1 WHERE id = ?2", [now, id])?;
-        tx.commit()
-    }
-
     /// Drop rows by their row id. Scoped to the playlist, so a stale id from another list can
     /// never take out someone else's row.
     pub fn remove_local_playlist_tracks(
@@ -1780,7 +1747,7 @@ mod tests {
 
     #[test]
     fn on_repeat_leaves_local_files_out_and_the_file_is_wal() {
-        let path = std::env::temp_dir().join("limusic-plays-purge-test.sqlite");
+        let path = std::env::temp_dir().join("remuzik-plays-purge-test.sqlite");
         std::fs::remove_file(&path).ok();
         let d = Db::open(&path).unwrap();
         // Piggybacking on a file-backed test: `journal_mode` answers with a row, so setting it via
@@ -1801,7 +1768,7 @@ mod tests {
     /// cache is purged once, and from then on clearing it spares hand-picked lyrics.
     #[test]
     fn opening_the_db_migrates_the_boidu_switch_and_pins_survive_clears() {
-        let path = std::env::temp_dir().join("limusic-lyrics-providers-test.sqlite");
+        let path = std::env::temp_dir().join("remuzik-lyrics-providers-test.sqlite");
         std::fs::remove_file(&path).ok();
         {
             let d = Db::open(&path).unwrap();
@@ -1867,7 +1834,6 @@ mod tests {
             is_episode: None,
             ping_url: None,
             ping_client: None,
-            watchtime_url: None,
             client: None,
         }
     }
@@ -1917,7 +1883,6 @@ mod tests {
             &CachedStream {
                 ping_url: Some("https://s.youtube.com/api/stats/playback?docid=x".to_owned()),
                 ping_client: Some("ANDROID_VR_1_65_10".to_owned()),
-                watchtime_url: Some("https://s.youtube.com/api/stats/watchtime?docid=x".to_owned()),
                 ..row("https://x/1", 9_000)
             },
             900,
@@ -1930,17 +1895,9 @@ mod tests {
             Some("https://s.youtube.com/api/stats/playback?docid=x")
         );
         assert_eq!(hit.ping_client.as_deref(), Some("ANDROID_VR_1_65_10"));
-        assert!(hit.watchtime_url.is_some());
 
         let none = d.get_stream("unpinged", 900).unwrap();
         assert!(none.ping_url.is_none() && none.ping_client.is_none());
-
-        // #764: a sent ping is spent, the stream stays cached.
-        d.forget_stream_ping("pinged");
-        let spent = d.get_stream("pinged", 900).unwrap();
-        assert_eq!(spent.url, "https://x/1");
-        assert!(spent.ping_url.is_none() && spent.ping_client.is_none());
-        assert!(spent.watchtime_url.is_none());
     }
 
     /// A replay rebuilds its headers from the recorded client, so it has to survive the cache.
@@ -1995,7 +1952,7 @@ mod tests {
     #[test]
     fn opening_the_db_moves_plays_into_listens() {
         let dir = qtest_dir("plays-to-listens");
-        let path = dir.join("limusic.sqlite");
+        let path = dir.join("remuzik.sqlite");
         {
             let conn = rusqlite::Connection::open(&path).unwrap();
             conn.execute_batch(SCHEMA_V0_8_1).unwrap();
@@ -2142,7 +2099,7 @@ mod tests {
     /// already there is merged away rather than left to show up twice in the menu.
     #[test]
     fn opening_the_db_rekeys_and_dedupes_accounts() {
-        let path = std::env::temp_dir().join("limusic-accounts-rekey-test.sqlite");
+        let path = std::env::temp_dir().join("remuzik-accounts-rekey-test.sqlite");
         std::fs::remove_file(&path).ok();
         let canonical = account_key("SAPISID=aaa").unwrap();
         {
@@ -2188,7 +2145,7 @@ mod tests {
     /// Databases written before multi-account migrate their single session into `accounts` once.
     #[test]
     fn opening_the_db_migrates_the_legacy_session() {
-        let path = std::env::temp_dir().join("limusic-accounts-migration-test.sqlite");
+        let path = std::env::temp_dir().join("remuzik-accounts-migration-test.sqlite");
         std::fs::remove_file(&path).ok();
         {
             let d = Db::open(&path).unwrap();
@@ -2214,7 +2171,7 @@ mod tests {
 
     /// A fresh directory per test: these run in parallel and each one moves files around.
     fn qtest_dir(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("limusic-qtest-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("remuzik-qtest-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -2223,7 +2180,7 @@ mod tests {
     #[test]
     fn open_or_quarantine_moves_a_corrupt_file_aside() {
         let dir = qtest_dir("corrupt");
-        let path = dir.join("limusic.sqlite");
+        let path = dir.join("remuzik.sqlite");
         std::fs::write(&path, b"this is not a sqlite file").unwrap();
         {
             let (d, aside) = Db::open_or_quarantine(&path).unwrap();
@@ -2242,7 +2199,7 @@ mod tests {
     #[test]
     fn open_or_quarantine_leaves_a_healthy_file_alone() {
         let dir = qtest_dir("healthy");
-        let path = dir.join("limusic.sqlite");
+        let path = dir.join("remuzik.sqlite");
         Db::open(&path).unwrap().set_setting("k", "v");
         let (d, aside) = Db::open_or_quarantine(&path).unwrap();
         assert_eq!(aside, None);
@@ -2262,7 +2219,7 @@ mod tests {
     #[test]
     fn open_or_quarantine_leaves_an_unopenable_path_alone() {
         let dir = qtest_dir("unopenable");
-        let path = dir.join("limusic.sqlite");
+        let path = dir.join("remuzik.sqlite");
         std::fs::create_dir(&path).unwrap();
         assert!(Db::open_or_quarantine(&path).is_err());
         assert!(path.is_dir(), "nothing was moved aside");
@@ -2275,15 +2232,15 @@ mod tests {
     #[test]
     fn open_or_quarantine_drops_the_stale_wal_sidecars() {
         let dir = qtest_dir("sidecars");
-        let path = dir.join("limusic.sqlite");
+        let path = dir.join("remuzik.sqlite");
         std::fs::write(&path, b"this is not a sqlite file").unwrap();
-        std::fs::write(dir.join("limusic.sqlite-wal"), b"stale wal").unwrap();
-        std::fs::write(dir.join("limusic.sqlite-shm"), b"stale shm").unwrap();
+        std::fs::write(dir.join("remuzik.sqlite-wal"), b"stale wal").unwrap();
+        std::fs::write(dir.join("remuzik.sqlite-shm"), b"stale shm").unwrap();
         let (d, aside) = Db::open_or_quarantine(&path).unwrap();
         assert!(aside.is_some_and(|a| a.exists()), "the corrupt file is moved aside");
         for suffix in ["-wal", "-shm"] {
             let now =
-                std::fs::read(dir.join(format!("limusic.sqlite{suffix}"))).unwrap_or_default();
+                std::fs::read(dir.join(format!("remuzik.sqlite{suffix}"))).unwrap_or_default();
             assert!(!now.starts_with(b"stale"), "the fresh db inherited the old {suffix}");
         }
         drop(d);
@@ -2470,7 +2427,7 @@ mod tests {
     /// are there, because every release keeps them as projections of the active account.
     fn assert_upgrades_cleanly(tag: &str, schema: &str, migrated_account: bool) {
         let dir = qtest_dir(&format!("upgrade-{tag}"));
-        let path = dir.join("limusic.sqlite");
+        let path = dir.join("remuzik.sqlite");
         let now = now_secs();
         let later = now + 6 * 3600;
         let id = account_key(LEGACY_COOKIE).unwrap();
@@ -2552,7 +2509,6 @@ mod tests {
             is_episode: Some(true),
             ping_url: Some("https://s.youtube.com/api/stats/playback".into()),
             ping_client: Some("WEB_REMIX".into()),
-            watchtime_url: Some("https://s.youtube.com/api/stats/watchtime".into()),
             client: Some("VISIONOS".into()),
         };
         d.put_stream("fresh", &fresh, now);
@@ -2565,7 +2521,6 @@ mod tests {
             "{tag}"
         );
         assert_eq!(got.ping_client.as_deref(), Some("WEB_REMIX"), "{tag}");
-        assert!(got.watchtime_url.is_some(), "{tag}");
         assert_eq!(got.is_episode, Some(true), "{tag}");
         // Every one of these releases predates `client`, so the pre-column row has to be gone:
         // its headers cannot be rebuilt. Checked after the round trip above, which is what

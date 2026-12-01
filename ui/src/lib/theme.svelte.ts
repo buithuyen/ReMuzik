@@ -89,7 +89,7 @@ const APPEARANCE_KEY = 'appearance';
 const PALETTE_CLASSES = THEMES.map((t) => `theme-${t.id}`);
 /** Set on <html> while the artwork tint is live; the fill rules in layout.css hang off it. */
 const TINT_CLASS = 'art-tint';
-const MATUGEN_STYLE_ID = 'limusic-matugen';
+const MATUGEN_STYLE_ID = 'remuzik-matugen';
 const ACCENT_VARS = ['--primary', '--primary-foreground', '--accent', '--accent-foreground'];
 const M3_SEED_VARS = ['--m3-seed-h', '--m3-c'];
 const CUSTOM_VARS = ['--hue', '--radius', '--font-sans', '--font-heading'];
@@ -127,7 +127,7 @@ export const appearance = $state({
 	artworkBackground: true,
 	/** Blur the cover behind a playlist's header. Sharp, a square cover stretched to the page's
 	 *  width is often too small for it and shows its pixels (#461). */
-	blurPlaylistHeader: false,
+	blurPlaylistHeader: true,
 	/** The "Now playing" pill a list floats over its rows while the playing one is off screen, in
 	 *  the queue and on a playlist (#366). Off for whoever finds it in the way. */
 	nowPlayingPill: true,
@@ -136,9 +136,6 @@ export const appearance = $state({
 	 *  `stagePlayer` flipped: that one was saved as `false` for everyone, so a new default would
 	 *  never have reached them. */
 	classicPlayer: false,
-	/** The new layout's lyric line under the cover. Off, the title sits where it did before the
-	 *  line existed, and the song's lyrics are only fetched when a lyrics view asks. */
-	coverLyric: true,
 	/** The new layout's line under the cover reads in its romanization instead of the original
 	 *  script. Apart from the lyrics tab's Romanized switch: that one adds a reading under each line,
 	 *  this one swaps a line that only has room for one. */
@@ -148,14 +145,15 @@ export const appearance = $state({
 	 * buttons switch between them while it's open. Off, those buttons only ever open the floating
 	 * side panels, which then sit over the now-playing view like they sit over a page (#62).
 	 */
-	tabbedPlayer: true,
+	// Mobile: full-screen Now Playing with queue/lyrics as sheets (not a split column).
+	tabbedPlayer: false,
 	/** Starting playback opens the now-playing view. Off, it plays and leaves you where you are (#64). */
 	openPlayerOnPlay: true,
 	/** A click on empty player-bar space toggles the now-playing view, and one around the artwork
 	 *  closes it (#302). Off, only the buttons and shortcuts do, for whoever trips it by accident. */
 	emptyClickTogglesPlayer: true,
 	/** Take the accent colour from the playing track's cover, crossfading on each change. */
-	artworkAccent: false,
+	artworkAccent: true,
 	/** Theater mode's second and third columns (#297). Sticky, like every view toggle. */
 	theaterLyrics: true,
 	theaterQueue: false,
@@ -186,7 +184,7 @@ export function setAppearance(patch: Partial<typeof appearance>): void {
  */
 export const effective = $state({
 	hue: 326,
-	radius: 0.45,
+	radius: 0.375,
 	accent: '#000000',
 	fontSans: '',
 	fontHeading: ''
@@ -592,7 +590,6 @@ export function initTheme(): void {
 			'blurPlaylistHeader',
 			'nowPlayingPill',
 			'classicPlayer',
-			'coverLyric',
 			'coverLyricRomanized',
 			'tabbedPlayer',
 			'openPlayerOnPlay',

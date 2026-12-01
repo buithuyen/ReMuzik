@@ -11,8 +11,13 @@
 //! hidden webview. That is the 2026-08-25 fix for KI-1: googlevideo rejects every token a real
 //! browser engine mints, whatever origin, engine, user agent or settings it is given, because
 //! `/GenerateIT` hands that attestation an integrity token of the wrong class. See `botguard.rs`
-//! and `progress/KNOWN-ISSUES.md` KI-1.
+//! and `progress/KNOWN-ISSUES.md` KI-1. On mobile V8 does not exist, so `botguard` is a stub that
+//! fails `Fatal` and degrades to the non-PoToken clients until the WKWebView engine lands.
 
+#[cfg(desktop)]
+mod botguard;
+#[cfg(mobile)]
+#[path = "botguard_mobile.rs"]
 mod botguard;
 
 use std::sync::atomic::{AtomicBool, Ordering};

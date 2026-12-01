@@ -1,0 +1,46 @@
+{
+  "parameters": {
+    "feature_sign_in": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "valueType": "BOOLEAN",
+      "description": "Google sign-in: the sign-in window and every entry point to it."
+    },
+    "feature_comments": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "valueType": "BOOLEAN",
+      "description": "Reading YouTube comments on the playing track."
+    },
+    "feature_comments_write": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "valueType": "BOOLEAN",
+      "description": "Posting, replying, editing, deleting and voting on comments. Needs `comments`."
+    },
+    "feature_share": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "valueType": "BOOLEAN",
+      "description": "The share sheet for tracks, albums and playlists."
+    },
+    "feature_lyrics_community": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "valueType": "BOOLEAN",
+      "description": "Limusic Lyrics community features: votes, reports, contributing."
+    },
+    "feature_community_playlists": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "valueType": "BOOLEAN",
+      "description": "Community playlists shelf on Home."
+    }
+  }
+}

@@ -27,7 +27,14 @@ export const win = $state({
  *  corners off while a dialog was open (#504). Theater mode counts as maximized (#139).
  *  12px, not `rounded-lg`: that resolves to --radius, which every theme sets differently. This is
  *  the GNOME/Adwaita value (#65). */
+const IOS =
+	typeof navigator !== 'undefined' &&
+	(/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+		(navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1));
+
 export function windowCorners(): string {
+	// The phone's own screen is the frame: rounding the root only leaves dark corners behind it.
+	if (IOS) return '';
 	return win.maximized || ui.theaterOpen || win.chrome !== 'off' || win.osCorners
 		? ''
 		: 'rounded-[12px]';

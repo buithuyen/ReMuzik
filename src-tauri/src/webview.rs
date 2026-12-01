@@ -10,7 +10,7 @@
 //! - **Lifecycle:** create/destroy run on the main thread via `run_on_main_thread` (GTK requires
 //!   it). Callers must invoke `create` from a spawned task, not from `setup()` — the event loop
 //!   isn't pumping yet during setup and the closure would never run.
-//! - **Harness HTML:** served over the app's own `limusicharness://` URI scheme (registered in
+//! - **Harness HTML:** served over the app's own `remuzikharness://` URI scheme (registered in
 //!   `lib.rs`), NOT a `data:` URL. Tauri hands a `data:` URL to wry as a plain URL, and on Windows
 //!   wry navigates to it — which Chromium refuses for a top-level document, so WebView2 sat on the
 //!   initial `about:blank` forever and the readiness probe (then `location.protocol==='data:'`)
@@ -18,7 +18,7 @@
 //!   so WEB_REMIX/TVHTML5/WEB_CREATOR produced nothing and the user's own uploads (the one thing
 //!   with no anonymous chain behind it) failed with "sign-in needed". Issues #71/#128.
 //!   A registered scheme is a real document on all three engines (wry maps it to
-//!   `http://limusicharness.localhost` on Windows), so page-load fires, the origin is not opaque,
+//!   `http://remuzikharness.localhost` on Windows), so page-load fires, the origin is not opaque,
 //!   and Tauri does not rewrite the response the way it rewrites a `data:` URL to inject CSP.
 //!   **Keep the app CSP `null`.** BotGuard is gone from here, but the injected player.js still
 //!   needs unhindered inline script; a policy as ordinary as `default-src 'self'` would block the
@@ -55,8 +55,8 @@ pub struct Bridge {
 }
 
 /// URI scheme the harness document is served over. Registered on the Tauri builder in `lib.rs`
-/// (see [`HARNESS_HTML`]); wry rewrites it to `http://limusicharness.localhost` on Windows.
-pub const SCHEME: &str = "limusicharness";
+/// (see [`HARNESS_HTML`]); wry rewrites it to `http://remuzikharness.localhost` on Windows.
+pub const SCHEME: &str = "remuzikharness";
 
 /// The harness document. Everything the bridge needs lives in this inline script rather than in an
 /// `initialization_script`, because an init script is registered *after* the engine has already
@@ -101,12 +101,21 @@ impl Bridge {
         let label2 = label.to_string();
         let ready_slot2 = ready_slot.clone();
         app.run_on_main_thread(move || {
-            let res = crate::http::proxied(WebviewWindowBuilder::new(&app2, label2, webview_url))
+            let builder = crate::http::proxied(WebviewWindowBuilder::new(&app2, label2, webview_url));
+            // Window chrome only exists on desktop.
+            #[cfg(desktop)]
+            let builder = builder
                 .visible(false)
                 .inner_size(1.0, 1.0)
                 .skip_taskbar(true)
                 .decorations(false)
-                .focused(false)
+                .focused(false);
+            // Mobile: a second window is a full-screen webview. Left visible, the blank harness
+            // page covered the whole app whenever a stream URL needed deciphering (every new track).
+            // `visible(false)` is ignored on iOS, so also shrink it to a transparent 1x1 window.
+            #[cfg(mobile)]
+            let builder = builder.visible(false).inner_size(1.0, 1.0).transparent(true);
+            let res = builder
                 .on_page_load(move |_wv, payload| {
                     if matches!(payload.event(), PageLoadEvent::Finished) {
                         if let Some(tx) = ready_slot2.lock().unwrap().take() {
@@ -115,6 +124,14 @@ impl Bridge {
                     }
                 })
                 .build();
+            // A new UIWindow takes key status on iOS; hand it back so the keyboard and focus stay
+            // with the main window.
+            #[cfg(mobile)]
+            if res.is_ok() {
+                if let Some(main) = app2.get_webview_window("main") {
+                    let _ = main.set_focus();
+                }
+            }
             let _ = built_tx.send(res.map(|_| ()).map_err(|e| e.to_string()));
         })
         .map_err(|e| Error::Build(e.to_string()))?;

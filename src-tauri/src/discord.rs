@@ -40,16 +40,21 @@
 //! and a **track settle** (`TRACK_SETTLE`) that collapses rapid skip bursts into one push. Without
 //! the grace, a track change pushed a bar-less card and needed a second push milliseconds later,
 //! which Discord dropped — leaving the card stuck as an elapsed counter with no progress bar.
+//!
+//! Desktop only: there is no local Discord client to talk IPC to on iOS, so on mobile [`spawn`]
+//! returns `None` and every push is a no-op.
+#![cfg_attr(mobile, allow(dead_code, unused_imports))]
 
 use std::collections::VecDeque;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+#[cfg(desktop)]
 use discord_rich_presence::{activity, DiscordIpc, DiscordIpcClient};
 use innertube::SongItem;
 
 /// Discord application id (a snowflake — digits only). **Must be set before rich presence does
-/// anything.** Register an app named "Limusic" at <https://discord.com/developers/applications> and
+/// anything.** Register an app named "ReMuzik" at <https://discord.com/developers/applications> and
 /// paste its Application ID here — the app's *name* is what renders after "Listening to", and its
 /// icon is the fallback artwork. Nothing else in the portal needs configuring: no bot user, no
 /// OAuth redirect, no client secret. (Metrolist needs all of that only because Android has no
@@ -59,13 +64,13 @@ const APP_ID: &str = "1525891596804161727";
 const SONG_URL: &str = "https://music.youtube.com/watch?v=";
 const ARTIST_URL: &str = "https://music.youtube.com/channel/";
 const ALBUM_URL: &str = "https://music.youtube.com/browse/";
-const REPO_URL: &str = "https://github.com/SimoHypers/limusic";
+const REPO_URL: &str = "https://github.com/buithuyen/ReMuzik";
 /// The small "provider badge" Discord draws in the corner of the artwork, the way Spotify's and
 /// Apple Music's cards do (issue #226). Served straight from the repo so there is no asset to
 /// register in the Discord developer portal and nothing to keep in sync at release time; if this
 /// path ever moves, the badge silently stops rendering and nothing else breaks.
 const BADGE_URL: &str =
-    "https://raw.githubusercontent.com/SimoHypers/limusic/master/src-tauri/icons/128x128.png";
+    "https://raw.githubusercontent.com/buithuyen/ReMuzik/master/src-tauri/icons/128x128.png";
 
 /// Reconnect backoff while enabled but unconnected (Discord not running, or it quit). Starts short
 /// — Discord may simply be slower to start than we are — and eases off so a permanently-absent
@@ -113,7 +118,7 @@ const MAX_BUTTON_URL: usize = 512;
 /// than another row in `UI_SETTINGS`. Every field is a string the UI also understands, because the
 /// settings tab renders a live preview of this exact card and the two have to agree.
 ///
-/// Unknown or missing fields fall back to [`Default`], which reproduces the card Limusic showed
+/// Unknown or missing fields fall back to [`Default`], which reproduces the card ReMuzik showed
 /// before any of this was configurable, with one deliberate exception: [`Self::badge`] is on, so an
 /// existing install that never opens the tab gains the corner icon the way Spotify's and Apple
 /// Music's cards have one.
@@ -122,7 +127,7 @@ const MAX_BUTTON_URL: usize = 512;
 pub struct RpcConfig {
     /// Which slot Discord renders after "Listening to": `app` | `line1` | `line2`.
     status_line: String,
-    /// Replaces the registered application name in that slot. Empty keeps "Limusic".
+    /// Replaces the registered application name in that slot. Empty keeps "ReMuzik".
     app_name: String,
     /// What the card's first line (`details`) carries: `title` | `artist` | `album`.
     line1: String,
@@ -143,7 +148,7 @@ pub struct RpcConfig {
     /// Show the elapsed/remaining progress bar. Ignored while paused: Discord has no paused state,
     /// so a bar left on a paused card keeps advancing and lies.
     timestamps: bool,
-    /// Draw the Limusic badge in the corner of the artwork. Needs [`Self::cover`]: Discord renders
+    /// Draw the ReMuzik badge in the corner of the artwork. Needs [`Self::cover`]: Discord renders
     /// `small_image` as a badge *over* the large one, and on its own it would become the artwork.
     badge: bool,
     /// Keep the card up while paused. Gated on playback having started at least once this session,
@@ -278,6 +283,17 @@ impl DiscordHandle {
 /// Spawn the presence owner thread. `enabled` is the persisted `discord_rpc` setting — when off,
 /// the thread parks on the channel and never opens a socket.
 pub fn spawn(enabled: bool, cfg: RpcConfig) -> Option<DiscordHandle> {
+    #[cfg(mobile)]
+    {
+        let _ = (enabled, cfg);
+        return None;
+    }
+    #[cfg(desktop)]
+    spawn_desktop(enabled, cfg)
+}
+
+#[cfg(desktop)]
+fn spawn_desktop(enabled: bool, cfg: RpcConfig) -> Option<DiscordHandle> {
     // Without a real app id there is nothing to connect *as*. Say so once, loudly, rather than
     // leaving a settings toggle that silently does nothing.
     if APP_ID.is_empty() || !APP_ID.bytes().all(|b| b.is_ascii_digit()) {
@@ -297,6 +313,7 @@ pub fn spawn(enabled: bool, cfg: RpcConfig) -> Option<DiscordHandle> {
     }
 }
 
+#[cfg(desktop)]
 fn run(rx: Receiver<Msg>, mut p: Presence) {
     // Sync once up front: when presence is already enabled at launch this opens the socket now,
     // rather than on the first song — the loop below would otherwise just block on `recv`.
@@ -343,6 +360,7 @@ enum Act {
 }
 
 /// What we want Discord to show, what we last actually pushed, and the socket in between.
+#[cfg(desktop)]
 struct Presence {
     enabled: bool,
     cfg: RpcConfig,
@@ -386,6 +404,7 @@ struct Sent {
     duration: f64,
 }
 
+#[cfg(desktop)]
 impl Presence {
     fn new(enabled: bool, cfg: RpcConfig) -> Self {
         Presence {
@@ -641,7 +660,7 @@ impl Presence {
 
         // "Hide details": the whole point is that nothing about the track leaves this machine, so
         // it short-circuits before any of it is attached. What friends see is the bare
-        // "Listening to Limusic" line, which is the only slot left to display.
+        // "Listening to ReMuzik" line, which is the only slot left to display.
         if cfg.hide_details {
             act = act.status_display_type(activity::StatusDisplayType::Name);
         } else {
@@ -693,7 +712,11 @@ impl Presence {
                 // Only ever alongside the artwork: `small_image` on its own is not a badge, it becomes
                 // the card's image.
                 if cfg.badge {
-                    let name = if cfg.app_name.is_empty() { "Limusic" } else { &cfg.app_name };
+                    let name = if cfg.app_name.is_empty() {
+                        crate::brand::APP_NAME
+                    } else {
+                        &cfg.app_name
+                    };
                     assets = assets.small_image(BADGE_URL).small_text(field(name));
                 }
                 act = act.assets(assets);
@@ -751,8 +774,7 @@ impl Presence {
 
     /// Time left before the next connect attempt is allowed, or `None` when we may try now.
     fn connect_backoff_remaining(&self) -> Option<Duration> {
-        // On a coarse clock (Windows) elapsed can equal the backoff exactly: nothing left means go.
-        self.connect_backoff.checked_sub(self.last_connect_try?.elapsed()).filter(|d| !d.is_zero())
+        self.connect_backoff.checked_sub(self.last_connect_try?.elapsed())
     }
 
     fn ensure_connected(&mut self) -> bool {
@@ -798,6 +820,7 @@ impl Presence {
 /// stale card), and unread frames pile up in the socket buffer until the connection wedges.
 /// Returns whether the socket is still usable. Blocking, but Discord answers commands promptly;
 /// worst case a hung Discord stalls this dedicated thread, nothing else.
+#[cfg(desktop)]
 fn check_response(client: &mut DiscordIpcClient, what: &str) -> bool {
     match client.recv() {
         Ok((op, resp)) => {
@@ -854,12 +877,13 @@ fn link_for(slot: &str, t: &Track) -> Option<String> {
 /// One configured button slot. The labels are deliberately English: they are Discord's content, not
 /// the app's chrome, and the settings preview mirrors these same strings so what the user sees in
 /// the preview is what their friends read.
+#[cfg(desktop)]
 fn button_for(kind: &str, t: &Track) -> Option<activity::Button<'static>> {
     let (label, url) = match kind {
-        "listen" => ("Listen on YouTube Music", link_for("title", t)?),
-        "album" => ("View album", link_for("album", t)?),
-        "artist" => ("View artist", link_for("artist", t)?),
-        "app" => ("Get Limusic", REPO_URL.to_owned()),
+        "listen" => ("Listen on YouTube Music".to_owned(), link_for("title", t)?),
+        "album" => ("View album".to_owned(), link_for("album", t)?),
+        "artist" => ("View artist".to_owned(), link_for("artist", t)?),
+        "app" => (format!("Get {}", crate::brand::APP_NAME), REPO_URL.to_owned()),
         _ => return None,
     };
     (url.len() <= MAX_BUTTON_URL).then(|| activity::Button::new(label, url))

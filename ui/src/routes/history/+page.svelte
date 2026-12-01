@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flags } from '$lib/flags.svelte';
 	// YouTube Music's play history (`FEmusic_history`), in its own day buckets.
 	//
 	// Deliberately not YouTube Music's flat table: the day is the thing you actually navigate by, so
@@ -111,7 +112,7 @@
 	}
 </script>
 
-<div class="p-6">
+<div class="p-4 pb-6">
 	{#if loading}
 		<div class="mb-4 h-36 animate-pulse rounded-2xl border bg-card/40"></div>
 		{#each Array(8) as _, i (i)}
@@ -121,7 +122,7 @@
 		<ErrorState message={error} onRetry={load} />
 	{:else}
 		<!-- The same rounded band the Library ▸ Songs tab wears, tinted by the last thing played. -->
-		<div class="relative mb-6 overflow-hidden rounded-2xl border">
+		<div class="relative mb-6 overflow-hidden rounded-2xl border short:mb-3">
 			<!-- The wash and its fade share one layer (`art-wash` on the wrapper): see HomeHero. -->
 			<div class="art-wash pointer-events-none absolute inset-0 overflow-hidden">
 				{#if covers[0] && !artFailed}
@@ -137,35 +138,35 @@
 					class="absolute inset-0 bg-gradient-to-r from-background via-background/80 to-background/40"
 				></div>
 			</div>
-			<div class="relative flex flex-wrap items-center gap-4 p-4">
+			<div class="relative flex flex-col items-stretch gap-4 p-4 sm:flex-row sm:flex-wrap sm:items-center short:gap-3 short:p-3">
 				{#if covers.length}
 					<!-- An overlapping strip rather than a single cover: history has no artwork of its own,
 					     and the last few sleeves say what the page holds better than any icon. -->
-					<div class="flex shrink-0 items-center pl-1">
+					<div class="flex max-w-full shrink-0 items-center overflow-hidden pl-1 pr-1">
 						{#each covers.slice(0, 5) as cover, i (cover)}
 							<img
 								src={thumb(cover, 400)}
 								alt=""
 								style="z-index:{5 - i}"
-								class="relative -ml-5 h-20 w-20 rounded-xl object-cover shadow-lg ring-2 ring-background first:ml-0"
+								class="relative -ml-5 h-20 w-20 rounded-xl object-cover shadow-lg ring-2 ring-background first:ml-0 short:h-14 short:w-14"
 							/>
 						{/each}
 					</div>
 				{:else}
 					<div
-						class="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+						class="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary short:h-14 short:w-14"
 					>
 						<HugeiconsIcon icon={HistoryIcon} class="h-8 w-8" />
 					</div>
 				{/if}
-				<div class="min-w-0 flex-1">
-					<h1 class="font-heading text-2xl font-bold tracking-tight">{t('history.title')}</h1>
+				<div class="min-w-0 sm:flex-1">
+					<h1 class="font-heading text-2xl font-bold tracking-tight short:text-xl">{t('history.title')}</h1>
 					<p class="mt-0.5 text-sm text-muted-foreground">
 						{filtering
 							? t('history.matching', { count: matchCount.toLocaleString() })
 							: t('history.subtitle')}
 					</p>
-					<div class="mt-3 flex flex-wrap items-center gap-2">
+					<div class="mt-3 flex flex-wrap items-center gap-2 short:mt-2">
 						<Button class="gap-2 rounded-full" disabled={!flat.length} onclick={() => play(null, true)}>
 							<HugeiconsIcon icon={ShuffleIcon} class="h-4 w-4" /> {t('common.shuffle_all')}
 						</Button>
@@ -180,7 +181,9 @@
 					</div>
 				</div>
 				{#if flat.length}
-					<TrackFilter bind:value={query} placeholder={t('history.search')} />
+					<div class="[&>*]:w-full sm:[&>*]:w-auto [&_input]:w-full sm:[&_input]:w-48">
+						<TrackFilter bind:value={query} placeholder={t('history.search')} />
+					</div>
 				{/if}
 			</div>
 		</div>
@@ -191,7 +194,7 @@
 					<!-- Sticky per bucket, so the day you are reading stays named while you scroll it. The
 					     blur is what keeps the rows legible as they pass underneath. -->
 					<h2
-						class="sticky top-0 z-10 mb-1 flex items-baseline gap-3 bg-background/85 py-2 backdrop-blur"
+						class="sticky top-[var(--nav-h,0px)] z-10 mb-1 flex items-baseline gap-3 bg-background/85 py-2 backdrop-blur"
 					>
 						<span class="font-heading text-lg font-bold tracking-tight">{group.title}</span>
 						<span class="h-px flex-1 bg-border"></span>
@@ -216,7 +219,7 @@
 			<p class="text-sm text-muted-foreground">
 				{filtering
 					? t('common.no_matches')
-					: auth.account?.signedIn
+					: auth.account?.signedIn || !flags.sign_in
 						? t('history.empty')
 						: t('history.signed_out')}
 			</p>

@@ -6,6 +6,7 @@ import { browser } from '$app/environment';
 import { invoke } from '@tauri-apps/api/core';
 import { translations, LOCALES, type LocaleId, type Translations } from './locales';
 import { coverage, pickLocale } from './langlist';
+import { APP_NAME } from './brand';
 
 export type { LocaleId };
 
@@ -82,14 +83,9 @@ export function t(key: TranslationKey, params?: Record<string, string | number>)
 	// catalog must render English, not a blank label.
 	if (typeof str !== 'string' || str === '') str = getNestedValue(translations.en, key);
 	if (typeof str !== 'string') return key;
-	if (!params) return str;
-	return str.replace(/\{(\w+)\}/g, (_, k) => (params[k] !== undefined ? String(params[k]) : `{${k}}`));
-}
-
-/** The English string whatever the active language: the settings search matches it too. */
-export function tEn(key: TranslationKey): string {
-	const str = getNestedValue(translations.en, key);
-	return typeof str === 'string' ? str : key;
+	// `{app}` is always available, so no call site has to pass the brand name.
+	const all: Record<string, string | number> = { app: APP_NAME, ...params };
+	return str.replace(/\{(\w+)\}/g, (_, k) => (all[k] !== undefined ? String(all[k]) : `{${k}}`));
 }
 
 /**

@@ -208,6 +208,22 @@ pub async fn seek(state: St<'_>, position: f64) -> Result<(), String> {
     state.user_seek(position).await
 }
 
+/// Start, replace or cancel (both arguments empty) the sleep timer. Returns its status.
+#[tauri::command]
+pub async fn set_sleep_timer(
+    app: tauri::AppHandle,
+    state: St<'_>,
+    minutes: Option<u32>,
+    end_of_track: Option<bool>,
+) -> Result<serde_json::Value, String> {
+    crate::sleeptimer::set(&app, state.inner().clone(), minutes, end_of_track.unwrap_or(false)).await
+}
+
+#[tauri::command]
+pub fn get_sleep_timer() -> serde_json::Value {
+    crate::sleeptimer::status()
+}
+
 #[tauri::command]
 pub async fn set_volume(state: St<'_>, volume: i64) -> Result<(), String> {
     state.player.set_volume(volume).map_err(|e| e.to_string())?;
@@ -297,11 +313,11 @@ const UI_SETTINGS: [&str; 34] = [
     "autoplay",
     "hide_videos",
     "prevent_duplicates",
-    "auto_pause_other_audio",
     "update_banner",
     "update_channel",
     "lyrics_providers",
     "lyrics_prefer_words",
+    "lyrics_in_now_playing",
     "music_videos",
     "videos_first",
     "ambient_light",
@@ -316,7 +332,7 @@ const UI_SETTINGS: [&str; 34] = [
     "locale",
 ];
 
-/// Resolve the music video for `video_id` and hand back a `limusicvideo://` URL the player view
+/// Resolve the music video for `video_id` and hand back a `remuzikvideo://` URL the player view
 /// can put in a `<video src>`. `None` when YouTube has no usable video stream for it, which is the
 /// ordinary answer for a song and leaves the artwork in place. The real googlevideo URL never
 /// leaves Rust (context/11).
@@ -448,6 +464,28 @@ pub async fn get_settings(state: St<'_>) -> Result<serde_json::Value, String> {
     Ok(serde_json::Value::Object(map))
 }
 
+/// Whether the page fills the window's whole rectangle right now: no rounded corners, no video
+/// hole. Linux turns the main webview's alpha channel off while it does ([`crate::set_webview_opaque`]);
+/// nothing to do anywhere else. The mini player always rounds its corners, so it never asks.
+#[tauri::command]
+pub fn set_webview_opaque(window: tauri::WebviewWindow, opaque: bool) {
+    #[cfg(target_os = "linux")]
+    if window.label() == "main" {
+        crate::set_webview_opaque(&window, opaque);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (window, opaque);
+}
+
+/// Home's arrangement from Edit home (section order, hidden sections, the mood chips), pushed from
+/// the webview, where it lives in localStorage. CarPlay has no webview to read it from, so it keeps
+/// this copy and arranges its own Home the same way. Not a UI setting: it is written here only.
+#[tauri::command]
+pub async fn set_home_layout(state: St<'_>, layout: serde_json::Value) -> Result<(), String> {
+    state.db.set_setting("home_layout", &layout.to_string());
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn set_setting(
     app: tauri::AppHandle,
@@ -455,6 +493,8 @@ pub async fn set_setting(
     key: String,
     value: String,
 ) -> Result<(), String> {
+    #[cfg(mobile)]
+    let _ = &app; // only autostart and the titlebar use it, both desktop-only
     if !UI_SETTINGS.contains(&key.as_str()) {
         return Err(format!("unknown setting: {key}"));
     }
@@ -469,6 +509,11 @@ pub async fn set_setting(
     // startup repoints an existing entry at the running binary (lib.rs). Before the write, so a
     // failure leaves the setting as it was. A dev build would register itself, and at login its
     // window needs a vite server that isn't running.
+    #[cfg(mobile)]
+    if key == "autostart" {
+        return Err("autostart: not available on this platform".into());
+    }
+    #[cfg(desktop)]
     if key == "autostart" {
         if tauri::is_dev() {
             return Err(
@@ -509,10 +554,6 @@ pub async fn set_setting(
     if key == "discord_rpc_config" {
         state.set_discord_config(&value);
     }
-    // Takes effect at once: if other media is already playing, the music pauses without waiting.
-    if key == "auto_pause_other_audio" {
-        state.inner().set_auto_pause_enabled(value == "true");
-    }
     // The Scrobbling tab's settings, read whole each time: the two switches from #231 keep rows of
     // their own, and the scrobbler wants all of it in one message.
     if matches!(key.as_str(), "lastfm_config" | "lastfm_primary_artist" | "lastfm_primary_strict") {
@@ -551,7 +592,7 @@ pub async fn set_setting(
     }
     // Hand the frame back to the compositor (or take it again). macOS is not on this path: its
     // titlebar style is fixed at window creation, so the setting is hidden there.
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(all(desktop, not(target_os = "macos")))]
     if key == "system_titlebar" {
         use tauri::Manager;
         if let Some(w) = app.get_webview_window("main") {
@@ -732,78 +773,6 @@ pub async fn clear_caches(state: St<'_>) -> Result<(), String> {
     Ok(())
 }
 
-/// Bytes on disk by what they are, for Settings > Data & storage (#705).
-#[derive(Debug, Default, PartialEq, serde::Serialize)]
-pub struct StorageUsage {
-    /// The SQLite file: settings, history, saved lyrics, the local library.
-    pub library: u64,
-    /// mpv's on-disk demuxer cache.
-    pub audio: u64,
-    /// Karaoke instrumentals.
-    pub karaoke: u64,
-    /// Karaoke models and the ONNX Runtime.
-    pub models: u64,
-    /// The webview's own files: its HTTP cache (artwork), storage, service workers.
-    pub web: u64,
-    /// Logs, the player.js cache, local file artwork.
-    pub other: u64,
-}
-
-/// Apparent size of a file, or of everything under a directory. Symlinks are not followed.
-fn disk_size(path: &std::path::Path) -> u64 {
-    let Ok(meta) = std::fs::symlink_metadata(path) else { return 0 };
-    if !meta.is_dir() {
-        return meta.len();
-    }
-    std::fs::read_dir(path).into_iter().flatten().flatten().map(|e| disk_size(&e.path())).sum()
-}
-
-/// Sorts the app data dir's top-level entries. Anything we don't name is the webview's: on Linux
-/// WebKitGTK keeps its folders here, beside ours.
-fn tally_data_dir(dir: &std::path::Path) -> StorageUsage {
-    let mut u = StorageUsage::default();
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let name = entry.file_name();
-        let slot = match name.to_string_lossy().as_ref() {
-            "audio-cache" => &mut u.audio,
-            "karaoke-cache" => &mut u.karaoke,
-            "models" | "runtime" => &mut u.models,
-            // Also a quarantined `limusic.corrupt-<stamp>.sqlite`.
-            n if n.starts_with("limusic.") && n.contains("sqlite") => &mut u.library,
-            n if n.starts_with("limusic.") => &mut u.other,
-            "cipher_cache" | "covers" | "app-icon.png" => &mut u.other,
-            _ => &mut u.web,
-        };
-        *slot += disk_size(&entry.path());
-    }
-    u
-}
-
-#[tauri::command]
-pub async fn storage_usage(app: tauri::AppHandle) -> Result<StorageUsage, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let p = app.path();
-        let data = p.app_data_dir().map_err(|e| e.to_string())?;
-        let mut u = tally_data_dir(&data);
-        // The webview's folders outside the data dir: WebView2's under local data on Windows,
-        // WKWebView's cache and website data on macOS. Same dir as `data` elsewhere, skipped.
-        #[allow(unused_mut)]
-        let mut extra = vec![p.app_local_data_dir(), p.app_cache_dir()];
-        #[cfg(target_os = "macos")]
-        extra.push(p.home_dir().map(|h| h.join("Library/WebKit").join(&app.config().identifier)));
-        let mut seen = vec![data];
-        for dir in extra.into_iter().flatten() {
-            if !seen.contains(&dir) {
-                u.web += disk_size(&dir);
-                seen.push(dir);
-            }
-        }
-        Ok(u)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
 // --- auth (context/15) ---------------------------------------------------------------------
 
 #[tauri::command]
@@ -844,6 +813,9 @@ pub async fn get_google_accounts(state: St<'_>) -> Result<Vec<serde_json::Value>
 /// longer authenticates, in which case the caller should re-sign-in with that account.
 #[tauri::command]
 pub async fn switch_google_account(state: St<'_>, id: String) -> Result<serde_json::Value, String> {
+    if !crate::flags::is_on("sign_in") {
+        return Err("this feature is currently unavailable".into());
+    }
     state.switch_google_account(&id).await
 }
 
@@ -858,8 +830,18 @@ pub async fn remove_google_account(state: St<'_>, id: String) -> Result<(), Stri
 /// hears back via `auth-changed` (success) or `login-error`. With `add_account`, the webview
 /// opens Google's AddSession screen so a second account can be added even when the webview
 /// already holds a Google session.
+/// The remote feature flags (`flags.rs`), for the UI's first paint. Later changes arrive as the
+/// `feature-flags` event.
+#[tauri::command]
+pub fn feature_flags() -> std::collections::HashMap<String, bool> {
+    crate::flags::snapshot()
+}
+
 #[tauri::command]
 pub async fn login_webview(state: St<'_>, add_account: Option<bool>) -> Result<(), String> {
+    if !crate::flags::is_on("sign_in") {
+        return Err("sign-in is currently unavailable".into());
+    }
     let state = state.inner().clone();
     let app = state.app.clone();
     crate::session::open_login(app, state, add_account.unwrap_or(false));
@@ -891,7 +873,7 @@ pub async fn open_mini(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 /// Swap back. Same path as the tray, so the widget and the tray can't disagree about what
-/// "show Limusic" means.
+/// "show ReMuzik" means.
 #[tauri::command]
 pub async fn close_mini(app: tauri::AppHandle) -> Result<(), String> {
     crate::tray::show_main(&app);
@@ -917,6 +899,7 @@ pub async fn show_main(state: St<'_>, window: tauri::WebviewWindow) -> Result<bo
         return Ok(false);
     }
     window.show().map_err(|e| e.to_string())?;
+    #[cfg(desktop)]
     window.unminimize().map_err(|e| e.to_string())?;
     window.set_focus().map_err(|e| e.to_string())?;
     crate::tray::set_main_visible(window.app_handle(), true);
@@ -932,7 +915,13 @@ fn metadata_client(state: &Arc<AppState>) -> Result<&innertube::YouTubeClient, S
 #[tauri::command]
 pub async fn get_home(state: St<'_>, params: Option<String>) -> Result<HomePage, String> {
     let client = metadata_client(&state)?;
-    state.it.home(client, params.as_deref()).await.map_err(|e| e.to_string())
+    let page = state.it.home(client, params.as_deref()).await.map_err(|e| e.to_string())?;
+    // The iOS widgets show a slice of the unfiltered feed.
+    #[cfg(target_os = "ios")]
+    if params.is_none() {
+        crate::widgetfeed::on_home(state.inner(), &page);
+    }
+    Ok(page)
 }
 
 /// Home's Live section (#424): broadcasts on air from official artist channels, most watched
@@ -1071,6 +1060,9 @@ impl From<ActionError> for CommentsError {
 /// token on the page is remembered with who it was issued to.
 #[tauri::command]
 pub async fn get_comments(state: St<'_>, video_id: String) -> Result<CommentsPage, CommentsError> {
+    if !crate::flags::is_on("comments") {
+        return Err(CommentsError::Failed);
+    }
     let client = metadata_client(&state)?;
     let epoch = {
         let mut session = state.comments.lock().unwrap();
@@ -1134,6 +1126,9 @@ pub async fn get_comments_more(
     state: St<'_>,
     token: String,
 ) -> Result<CommentsPage, CommentsError> {
+    if !crate::flags::is_on("comments") {
+        return Err(CommentsError::Failed);
+    }
     let client = metadata_client(&state)?;
     let epoch = state.comments.lock().unwrap().epoch();
     let (provenance, as_account) = comments_token_origin(&state, &token)?;
@@ -1152,6 +1147,9 @@ pub async fn get_comment_replies(
     state: St<'_>,
     token: String,
 ) -> Result<CommentReplies, CommentsError> {
+    if !crate::flags::is_on("comments") {
+        return Err(CommentsError::Failed);
+    }
     let client = metadata_client(&state)?;
     let epoch = state.comments.lock().unwrap().epoch();
     let (provenance, as_account) = comments_token_origin(&state, &token)?;
@@ -1180,6 +1178,9 @@ pub async fn comment_action(
     comment_id: String,
     action: CommentAction,
 ) -> Result<CommentActionOutcome, CommentsError> {
+    if !crate::flags::comments_write_on() {
+        return Err(CommentsError::Failed);
+    }
     // Nobody signed in (any more) is the same as a changed account: reload the comments.
     let client = require_login(&state).map_err(|_| CommentsError::AccountChanged)?;
     let identity = state.it.comments_identity().ok_or(CommentsError::AccountChanged)?;
@@ -1261,6 +1262,9 @@ pub async fn comment_create(
     video_id: String,
     text: String,
 ) -> Result<Option<CommentThread>, CommentsError> {
+    if !crate::flags::comments_write_on() {
+        return Err(CommentsError::Failed);
+    }
     let text = comment_text(&text)?;
     let client = require_login(&state).map_err(|_| CommentsError::AccountChanged)?;
     let identity = state.it.comments_identity().ok_or(CommentsError::AccountChanged)?;
@@ -1278,6 +1282,9 @@ pub async fn comment_reply(
     comment_id: String,
     text: String,
 ) -> Result<Option<Comment>, CommentsError> {
+    if !crate::flags::comments_write_on() {
+        return Err(CommentsError::Failed);
+    }
     let text = comment_text(&text)?;
     let (answer, identity) =
         write_on_comment(&state, &comment_id, CommentWrite::Reply, Some(text)).await?;
@@ -1291,6 +1298,9 @@ pub async fn comment_edit(
     comment_id: String,
     text: String,
 ) -> Result<(), CommentsError> {
+    if !crate::flags::comments_write_on() {
+        return Err(CommentsError::Failed);
+    }
     write_on_comment(&state, &comment_id, CommentWrite::Edit, Some(comment_text(&text)?)).await?;
     Ok(())
 }
@@ -1298,6 +1308,9 @@ pub async fn comment_edit(
 /// Delete one of the viewer's own comments.
 #[tauri::command]
 pub async fn comment_delete(state: St<'_>, comment_id: String) -> Result<(), CommentsError> {
+    if !crate::flags::comments_write_on() {
+        return Err(CommentsError::Failed);
+    }
     write_on_comment(&state, &comment_id, CommentWrite::Delete, None).await?;
     Ok(())
 }
@@ -1399,7 +1412,7 @@ pub async fn get_library_subscriptions(state: St<'_>) -> Result<Vec<BrowseItem>,
 }
 
 /// A playlist or album page. `id` is the browseId (`VL…` / `MPRE…`); Liked Songs is `VLLM`, and
-/// `LIMUSIC_ON_REPEAT` is the local auto-playlist rather than anything YouTube knows about.
+/// `REMUZIK_ON_REPEAT` is the local auto-playlist rather than anything YouTube knows about.
 ///
 /// `sort` asks YouTube for the tracks in a given order; `None` gets whatever order the account
 /// already has the list in, which is what a fresh visit wants (it matches YouTube Music).
@@ -2229,13 +2242,11 @@ pub async fn delete_playlist(state: St<'_>, playlist_id: String) -> Result<(), S
             let _ = std::fs::remove_file(cover);
             state.db.delete_setting(&cover_key(&playlist_id));
         }
-        crate::import::forget_source(&state, &playlist_id);
         return Ok(());
     }
     let client = editable_playlist(&state, &playlist_id)?;
     state.it.delete_playlist(client, &playlist_id).await.map_err(|e| e.to_string())?;
     state.db.forget_playlist(&playlist_id);
-    crate::import::forget_source(&state, &playlist_id);
     Ok(())
 }
 
@@ -2488,20 +2499,10 @@ pub async fn import_cancel(state: St<'_>) -> Result<(), String> {
     Ok(())
 }
 
-/// The Spotify link a playlist was imported from, when it was imported from one, and whether it
-/// updates by itself.
+/// The Spotify link a playlist was imported from, when it was imported from one.
 #[tauri::command]
-pub async fn import_source(
-    state: St<'_>,
-    playlist_id: String,
-) -> Result<Option<crate::import::SourceInfo>, String> {
-    Ok(crate::import::source_info(&state, &playlist_id))
-}
-
-/// Keep a playlist imported from a link up to date with Spotify on its own, or stop.
-#[tauri::command]
-pub async fn import_set_auto(state: St<'_>, playlist_id: String, on: bool) -> Result<(), String> {
-    crate::import::set_auto(&state, &playlist_id, on)
+pub async fn import_source(state: St<'_>, playlist_id: String) -> Result<Option<String>, String> {
+    Ok(crate::import::source_url(&state, &playlist_id))
 }
 
 /// "Update from Spotify": re-read the playlist's link and apply what changed.
@@ -2742,13 +2743,8 @@ pub async fn choose_lyrics_source(
 }
 
 #[tauri::command]
-pub async fn set_lyrics_offset(
-    state: St<'_>,
-    video_id: String,
-    offset_ms: i64,
-) -> Result<(), String> {
-    crate::lyrics::set_offset(state.inner(), &video_id, offset_ms).await;
-    Ok(())
+pub fn set_lyrics_offset(state: St<'_>, video_id: String, offset_ms: i64) {
+    crate::lyrics::set_offset(state.inner(), &video_id, offset_ms);
 }
 
 /// Every lyrics provider in the user's order, for Settings and the source picker.
@@ -2821,6 +2817,9 @@ pub fn limusic_status(state: St<'_>) -> serde_json::Value {
 /// outcome arrives as the `limusic-account` event.
 #[tauri::command]
 pub async fn limusic_sign_in(state: St<'_>, provider: String) -> Result<String, String> {
+    if !crate::flags::is_on("lyrics_community") {
+        return Err("this feature is currently unavailable".into());
+    }
     crate::limusic::sign_in(state.inner().clone(), provider).await
 }
 
@@ -2846,14 +2845,17 @@ pub async fn limusic_rename(
     state: St<'_>,
     handle: String,
 ) -> Result<crate::limusic::Account, String> {
+    if !crate::flags::is_on("lyrics_community") {
+        return Err("this feature is currently unavailable".into());
+    }
     crate::limusic::rename(state.inner(), handle).await
 }
 
 /// The song's live revision on the service now (`None`: no live lyric), for keeping a draft on top
 /// of a newer version.
 #[tauri::command]
-pub async fn limusic_live_revision(state: St<'_>, video_id: String) -> Result<Option<i64>, String> {
-    crate::limusic::live_revision(&crate::lyrics::filed_id(&state, &video_id)).await
+pub async fn limusic_live_revision(video_id: String) -> Result<Option<i64>, String> {
+    crate::limusic::live_revision(&video_id).await
 }
 
 /// The votes on the lyric Limusic has live for the song, this account's own, and whether the lyric
@@ -2863,7 +2865,6 @@ pub async fn limusic_lyric_state(
     state: St<'_>,
     video_id: String,
 ) -> Result<Option<crate::limusic::LyricState>, String> {
-    let video_id = crate::lyrics::filed_id(&state, &video_id);
     crate::limusic::lyric_state(state.inner(), &video_id).await
 }
 
@@ -2874,7 +2875,9 @@ pub async fn limusic_vote(
     video_id: String,
     value: i64,
 ) -> Result<crate::limusic::Votes, String> {
-    let video_id = crate::lyrics::filed_id(&state, &video_id);
+    if !crate::flags::is_on("lyrics_community") {
+        return Err("this feature is currently unavailable".into());
+    }
     crate::limusic::vote(state.inner(), &video_id, value).await
 }
 
@@ -2886,7 +2889,9 @@ pub async fn limusic_report(
     reason: String,
     note: Option<String>,
 ) -> Result<(), String> {
-    let video_id = crate::lyrics::filed_id(&state, &video_id);
+    if !crate::flags::is_on("lyrics_community") {
+        return Err("this feature is currently unavailable".into());
+    }
     crate::limusic::report(state.inner(), &video_id, &reason, note).await
 }
 
@@ -2896,24 +2901,21 @@ pub async fn limusic_review_queue(
     state: St<'_>,
     after: Option<i64>,
 ) -> Result<crate::limusic::Queue, String> {
+    if !crate::flags::is_on("lyrics_community") {
+        return Err("this feature is currently unavailable".into());
+    }
     crate::limusic::review_queue(state.inner(), after).await
 }
 
-/// Mark the revision this reviewer has open (`None` lets go). `Some` is another reviewer who has it.
-#[tauri::command]
-pub async fn limusic_review_claim(
-    state: St<'_>,
-    revision: Option<i64>,
-) -> Result<Option<crate::limusic::Claim>, String> {
-    crate::limusic::review_claim(state.inner(), revision).await
-}
-
-/// One revision with its lines, for a reviewer or its author (the editor reopens a rejected one).
+/// One revision with its lines.
 #[tauri::command]
 pub async fn limusic_review_revision(
     state: St<'_>,
     revision: i64,
 ) -> Result<crate::limusic::Revision, String> {
+    if !crate::flags::is_on("lyrics_community") {
+        return Err("this feature is currently unavailable".into());
+    }
     crate::limusic::review_revision(state.inner(), revision).await
 }
 
@@ -2925,7 +2927,6 @@ pub async fn limusic_live_lyrics(video_id: String) -> Option<crate::lyrics::Lyri
 }
 
 /// `verdict` is `approve` or `reject`. Resolves with the service's status for the revision.
-/// `lines` with an approval is the reviewer's fix (Fix before approving).
 #[tauri::command]
 pub async fn limusic_review(
     state: St<'_>,
@@ -2933,53 +2934,11 @@ pub async fn limusic_review(
     video_id: String,
     verdict: String,
     reason: Option<String>,
-    lines: Option<Vec<crate::lyrics::LyricLine>>,
 ) -> Result<String, String> {
-    crate::limusic::review_verdict(state.inner(), revision, &video_id, &verdict, reason, lines)
-        .await
-}
-
-/// Why a reviewer rejected my latest version of the song, for the editor. `None` when there is
-/// nothing to say.
-#[tauri::command]
-pub async fn limusic_my_rejection(
-    state: St<'_>,
-    video_id: String,
-) -> Result<Option<crate::limusic::Rejection>, String> {
-    let video_id = crate::lyrics::filed_id(&state, &video_id);
-    Ok(crate::limusic::my_rejection(state.inner(), &video_id).await)
-}
-
-/// Reviewers' notes on my lyrics, newest first.
-#[tauri::command]
-pub async fn limusic_notes(state: St<'_>) -> Result<Vec<crate::limusic::Note>, String> {
-    crate::limusic::notes(state.inner()).await
-}
-
-/// The notes up to `last` are read.
-#[tauri::command]
-pub async fn limusic_notes_seen(state: St<'_>, last: i64) -> Result<(), String> {
-    crate::limusic::notes_seen(state.inner(), last).await
-}
-
-/// The lyrics team (admins and leads): staff and contributors, or the handles holding `q`.
-#[tauri::command]
-pub async fn limusic_admin_accounts(
-    state: St<'_>,
-    q: String,
-) -> Result<Vec<crate::limusic::Member>, String> {
-    crate::limusic::admin_accounts(state.inner(), &q).await
-}
-
-/// Set a role, ban or unban (admins; a lead only moves people between user and reviewer).
-#[tauri::command]
-pub async fn limusic_admin_update(
-    state: St<'_>,
-    handle: String,
-    role: Option<String>,
-    banned: Option<bool>,
-) -> Result<crate::limusic::Member, String> {
-    crate::limusic::admin_update(state.inner(), &handle, role, banned).await
+    if !crate::flags::is_on("lyrics_community") {
+        return Err("this feature is currently unavailable".into());
+    }
+    crate::limusic::review_verdict(state.inner(), revision, &video_id, &verdict, reason).await
 }
 
 /// Put an earlier revision back, or `null` for no lyric. Resolves with the live revision.
@@ -2990,6 +2949,9 @@ pub async fn limusic_revert(
     to_revision: Option<i64>,
     reason: Option<String>,
 ) -> Result<Option<i64>, String> {
+    if !crate::flags::is_on("lyrics_community") {
+        return Err("this feature is currently unavailable".into());
+    }
     crate::limusic::revert(state.inner(), &video_id, to_revision, reason).await
 }
 
@@ -2998,6 +2960,9 @@ pub async fn limusic_submit(
     state: St<'_>,
     submission: crate::limusic::Submission,
 ) -> Result<crate::limusic::Submitted, String> {
+    if !crate::flags::is_on("lyrics_community") {
+        return Err("this feature is currently unavailable".into());
+    }
     Ok(crate::limusic::submit(state.inner(), submission).await)
 }
 
@@ -3037,8 +3002,8 @@ pub async fn release_notes() -> Result<Vec<ReleaseNote>, String> {
         prerelease: bool,
     }
     let releases: Vec<GhRelease> = crate::http::client()
-        .get("https://api.github.com/repos/SimoHypers/limusic/releases?per_page=20")
-        .header("User-Agent", concat!("Limusic/", env!("CARGO_PKG_VERSION")))
+        .get("https://api.github.com/repos/buithuyen/ReMuzik/releases?per_page=20")
+        .header("User-Agent", concat!("ReMuzik/", env!("CARGO_PKG_VERSION")))
         .header("Accept", "application/vnd.github+json")
         .timeout(std::time::Duration::from_secs(15))
         .send()
@@ -3069,7 +3034,7 @@ pub async fn release_notes() -> Result<Vec<ReleaseNote>, String> {
 /// Tauri's Linux updater knows one trick: rewrite an AppImage in place. It takes the path from
 /// `Env::appimage` and, when that is unset, falls back to `current_exe()` and writes the downloaded
 /// AppImage bytes over whatever it finds there. On the `.rpm` and on distro packages (the AUR's
-/// `limusic-bin`) that is a package-manager-owned `/usr/bin/limusic-app`: it fails on permissions
+/// `limusic-bin`) that is a package-manager-owned `/usr/bin/remuzik-app`: it fails on permissions
 /// rather than doing damage, but offering the button at all is a lie. Those users update through
 /// their package manager, so the UI shows them a download link instead.
 ///
@@ -3093,8 +3058,9 @@ pub fn can_self_update(app: tauri::AppHandle) -> bool {
 /// The beta channel's manifest. `beta` is a permanent prerelease holding nothing but this file, and
 /// the release workflows move it to the newest release candidate, or to the newest release once that
 /// is ahead, so the URL never changes.
+#[cfg(desktop)]
 const BETA_MANIFEST: &str =
-    "https://github.com/SimoHypers/limusic/releases/download/beta/latest.json";
+    "https://github.com/buithuyen/ReMuzik/releases/download/beta/latest.json";
 
 /// What the updater plugin's own `check` command returns, so the UI can wrap it in the plugin's
 /// `Update` class and install it the usual way.
@@ -3116,6 +3082,15 @@ pub struct BetaUpdate {
 ///
 /// Any different version counts, same as `allowDowngrades` on stable: the pointer only moves forward
 /// by itself, so a lower version there is a beta rollback somebody made on purpose.
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn check_beta_update(webview: tauri::Webview) -> Result<Option<BetaUpdate>, String> {
+    // No self-update on iOS (App Store / TestFlight only): never offer one.
+    let _ = webview;
+    Ok(None)
+}
+
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn check_beta_update(webview: tauri::Webview) -> Result<Option<BetaUpdate>, String> {
     use tauri::Manager;
@@ -3164,7 +3139,7 @@ pub fn quit_app(app: tauri::AppHandle) {
 // --- Diagnostics ----------------------------------------------------------------------------
 
 /// The bug-report blob for Settings ▸ About: environment header plus the redacted tail of
-/// `limusic.log`. See `crate::diagnostics`.
+/// `remuzik.log`. See `crate::diagnostics`.
 #[tauri::command]
 pub fn diagnostics(app: tauri::AppHandle, state: St<'_>) -> String {
     crate::diagnostics::report(&app, &state.db)
@@ -3244,12 +3219,8 @@ pub async fn lastfm_preview(
 /// Validate `token` against ListenBrainz and store it. Returns the error rather than emitting
 /// it: a pasted token is validated synchronously, unlike Last.fm's browser round-trip.
 #[tauri::command]
-pub async fn listenbrainz_connect(
-    state: St<'_>,
-    token: String,
-    url: Option<String>,
-) -> Result<(), String> {
-    crate::listenbrainz::connect(state.inner().clone(), token, url.unwrap_or_default()).await
+pub async fn listenbrainz_connect(state: St<'_>, token: String) -> Result<(), String> {
+    crate::listenbrainz::connect(state.inner().clone(), token).await
 }
 
 #[tauri::command]
@@ -3275,22 +3246,29 @@ pub async fn listenbrainz_profile(
 /// Theater mode's fullscreen toggle (#139).
 ///
 /// `setFullscreen` on its own is not enough on Windows. tao decides the client area in
-/// WM_NCCALCSIZE: while the window is maximized it clamps the client to the monitor's *work*
-/// area, so the "fullscreen" window sits under the taskbar with a frame-thick border around it,
-/// and while the window is undecorated-with-shadow it insets the client by the frame thickness.
-/// Both are decided before the fullscreen flag is.
+/// WM_NCCALCSIZE: while the real Win32 placement says maximized it clamps the client to the
+/// monitor's *work* area, so the "fullscreen" window sits under the taskbar with a frame-thick
+/// border around it, and while the window is undecorated-with-shadow it insets the client by the
+/// frame thickness. Both are decided before the fullscreen flag is, and tao's own `is_maximized`
+/// reads a cached flag that can disagree with the placement, which is why unmaximizing from the
+/// UI only fixed it some of the time.
 ///
-/// Un-maximizing first got around that, and was wrong (#606): the window shrank to its restored
-/// size on the way in, tao saved that as the size to leave fullscreen to, so closing theater
-/// showed the small window over the desktop before it maximized again, and the window-state
-/// plugin, which records the size of every un-maximized window, took the monitor size for the
-/// restored one. So a maximized window stays maximized and only moves, the way Chromium does
-/// fullscreen, and `theater_client` overrides tao's WM_NCCALCSIZE while theater is up. On the
-/// main thread, where the window messages run inline and the order is guaranteed.
+/// So: restore from the real placement, go fullscreen, then put the window on the monitor rect
+/// with SWP_FRAMECHANGED to force one recalculation with the fullscreen flag set. On the main
+/// thread, where the window messages run inline and the order is guaranteed.
 ///
 /// A window that was fullscreen already when theater opened (macOS's green button, a window
 /// manager's shortcut) is left alone both ways, so closing theater doesn't drop the user out of a
 /// fullscreen they chose (#485).
+#[cfg(mobile)]
+#[tauri::command]
+pub fn theater_fullscreen(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
+    // A mobile app window is already the whole screen.
+    let _ = (window, on);
+    Ok(())
+}
+
+#[cfg(desktop)]
 #[tauri::command]
 pub fn theater_fullscreen(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -3312,48 +3290,26 @@ pub fn theater_fullscreen(window: tauri::WebviewWindow, on: bool) -> Result<(), 
     }
     #[cfg(target_os = "windows")]
     {
-        use std::sync::Mutex;
-        use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-        use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
         use windows::Win32::UI::WindowsAndMessaging::{
-            GetWindowRect, IsZoomed, SetWindowPos, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE,
-            SWP_NOZORDER, WM_NCCALCSIZE,
+            IsZoomed, SetWindowPos, ShowWindow, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE,
+            SWP_NOZORDER, SW_MAXIMIZE, SW_RESTORE,
         };
 
-        const SUBCLASS_ID: usize = 0x7e_a7_e5;
-
-        /// The whole window is client area while theater is up. WM_NCCALCSIZE hands over the new
-        /// window rect in `rgrc[0]`, and returning 0 without touching it makes all of it client.
-        /// Installed after tao's subclass, so it runs first and tao's clamp never sees the message.
-        unsafe extern "system" fn theater_client(
-            hwnd: HWND,
-            msg: u32,
-            wparam: WPARAM,
-            lparam: LPARAM,
-            _id: usize,
-            _data: usize,
-        ) -> LRESULT {
-            if msg == WM_NCCALCSIZE && wparam.0 != 0 {
-                return LRESULT(0);
-            }
-            unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
-        }
-
-        /// The maximized window's rect, to move it back to: it is still maximized, so nothing
-        /// else puts it back on the work area.
-        static MAXIMIZED: Mutex<Option<RECT>> = Mutex::new(None);
+        /// Restoring the window is what makes fullscreen work, so theater has to put the
+        /// maximized state back itself on the way out.
+        static WAS_MAXIMIZED: AtomicBool = AtomicBool::new(false);
 
         let w = window.clone();
         window
             .run_on_main_thread(move || {
                 let Ok(hwnd) = w.hwnd() else { return };
                 if on {
-                    let mut r = RECT::default();
-                    let zoomed =
-                        unsafe { IsZoomed(hwnd).as_bool() && GetWindowRect(hwnd, &mut r).is_ok() };
-                    *MAXIMIZED.lock().unwrap() = zoomed.then_some(r);
-                    unsafe {
-                        let _ = SetWindowSubclass(hwnd, Some(theater_client), SUBCLASS_ID, 0);
+                    let zoomed = unsafe { IsZoomed(hwnd).as_bool() };
+                    WAS_MAXIMIZED.store(zoomed, Ordering::Relaxed);
+                    if zoomed {
+                        unsafe {
+                            let _ = ShowWindow(hwnd, SW_RESTORE);
+                        }
                     }
                     let _ = w.set_fullscreen(true);
                     if let Ok(Some(m)) = w.current_monitor() {
@@ -3372,26 +3328,20 @@ pub fn theater_fullscreen(window: tauri::WebviewWindow, on: bool) -> Result<(), 
                     }
                 } else {
                     let _ = w.set_fullscreen(false);
-                    unsafe {
-                        let _ = RemoveWindowSubclass(hwnd, Some(theater_client), SUBCLASS_ID);
+                    if WAS_MAXIMIZED.swap(false, Ordering::Relaxed) {
+                        unsafe {
+                            let _ = ShowWindow(hwnd, SW_MAXIMIZE);
+                        }
                     }
-                    // The frame change hands WM_NCCALCSIZE back to tao, with its clamp.
-                    let (r, flags) = match MAXIMIZED.lock().unwrap().take() {
-                        Some(r) => (r, SWP_FRAMECHANGED | SWP_NOZORDER),
-                        None => (
-                            RECT::default(),
-                            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
-                        ),
-                    };
                     unsafe {
                         let _ = SetWindowPos(
                             hwnd,
                             None,
-                            r.left,
-                            r.top,
-                            r.right - r.left,
-                            r.bottom - r.top,
-                            flags,
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
                         );
                     }
                 }
@@ -3657,34 +3607,6 @@ pub fn stop_matugen_watcher() {
 mod tests {
     use super::*;
 
-    #[test]
-    fn storage_tally_sorts_the_data_dir() {
-        let dir = std::env::temp_dir().join(format!("limusic-storage-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let put = |rel: &str, n: usize| {
-            let p = dir.join(rel);
-            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-            std::fs::write(p, vec![0u8; n]).unwrap();
-        };
-        put("limusic.sqlite", 100);
-        put("limusic.sqlite-wal", 10);
-        put("limusic.corrupt-1.sqlite", 1);
-        put("limusic.log", 5);
-        put("audio-cache/a", 20);
-        put("karaoke-cache/x/y.flac", 300);
-        put("models/m.onnx", 40);
-        put("runtime/onnx/lib.so", 2);
-        put("cipher_cache/p.js", 7);
-        put("WebKitCache/Version 16/r", 50);
-        put("localstorage/s", 3);
-        let u = tally_data_dir(&dir);
-        let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(
-            u,
-            StorageUsage { library: 111, audio: 20, karaoke: 300, models: 42, web: 53, other: 12 }
-        );
-    }
-
     /// Official channels only, one card per stream, most watched first (#424).
     #[test]
     fn live_keeps_official_streams_once_each_by_viewers() {
@@ -3745,4 +3667,14 @@ mod tests {
         );
         assert_eq!(row.title, played.title, "the song itself survives");
     }
+}
+
+/// A short tap from the Taptic Engine for a control the user pressed (iOS only; a no-op elsewhere).
+/// `kind`: `light` | `medium` | `selection` | `success`.
+#[tauri::command]
+pub fn haptic(kind: String) {
+    #[cfg(target_os = "ios")]
+    crate::widgetfeed::haptic(&kind);
+    #[cfg(not(target_os = "ios"))]
+    let _ = kind;
 }

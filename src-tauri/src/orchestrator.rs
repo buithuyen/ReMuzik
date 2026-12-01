@@ -65,8 +65,6 @@ pub struct PlaybackData {
 pub struct PlaybackPing {
     pub url: String,
     pub client: String,
-    /// `videostatsWatchtimeUrl` from the same block, where the play's time is reported (#764).
-    pub watchtime_url: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -221,19 +219,18 @@ impl Orchestrator {
         quality: AudioQuality,
         disabled: &HashSet<String>,
     ) -> Result<PlaybackData, ResolveError> {
-        self.resolve_as(video_id, is_upload, quality, disabled, true).await
-    }
-
-    /// [`resolve`](Self::resolve), following a watch redirect at most once (`follow`).
-    async fn resolve_as(
-        &self,
-        video_id: &str,
-        is_upload: bool,
-        quality: AudioQuality,
-        disabled: &HashSet<String>,
-        follow: bool,
-    ) -> Result<PlaybackData, ResolveError> {
         let prefer_high = matches!(quality, AudioQuality::High | AudioQuality::Auto);
+        // Mobile has no usable cipher webview (a second window is a full-screen, un-closable view
+        // on iOS), so the web client's ciphered URLs can't be resolved there. Skip WEB_REMIX and go
+        // straight to the direct-URL clients instead of waiting for it to fail on every track.
+        #[cfg(mobile)]
+        let disabled_mobile: HashSet<String> = {
+            let mut d = disabled.clone();
+            d.insert(MAIN_CLIENT.to_owned());
+            d
+        };
+        #[cfg(mobile)]
+        let disabled = &disabled_mobile;
         let logged_in = self.it.is_logged_in();
         let visitor = self.it.visitor_data();
         // An upload only streams to an authenticated client, so it gets its own chain and never
@@ -601,33 +598,6 @@ impl Orchestrator {
             tracing::warn!(video_id, "no authenticated client could stream this upload");
             return Err(ResolveError::UploadUnavailable(video_id.to_owned()));
         }
-        // 6c. YouTube answered and nothing played: the id may be an alias. Some region-locked
-        // tracks redirect to a twin that plays here, but only URL resolution follows it, so
-        // `/player` (and rustypipe, which asks the same thing) keep refusing the dead id. The twin
-        // streams under the row's id, so the queue, the lyrics and the cache stay keyed on it.
-        let redirect = match self.clients.get(innertube::METADATA_CLIENT) {
-            Some(c) if follow && reached => {
-                self.it.watch_redirect(c, video_id).await.ok().flatten()
-            }
-            _ => None,
-        };
-        if let Some(twin) = redirect {
-            tracing::info!(video_id, twin, "unplayable id redirects, resolving its twin");
-            // A playback 403 blacklists the row's id (`mark_web_remix_failed`), not the twin's.
-            {
-                let mut failed = self.web_remix_failed.lock().await;
-                if blacklist_blocks(&failed, video_id, Instant::now()) {
-                    blacklist_insert(&mut failed, &twin, Instant::now());
-                }
-            }
-            match Box::pin(self.resolve_as(&twin, false, quality, disabled, false)).await {
-                Ok(mut data) => {
-                    data.video_id = video_id.to_owned();
-                    return Ok(data);
-                }
-                Err(e) => tracing::warn!(video_id, twin, error = %e, "redirect twin failed too"),
-            }
-        }
         tracing::info!(video_id, "all InnerTube clients exhausted → rustypipe fallback");
         match rustypipe_fallback::resolve(video_id, prefer_high).await {
             Ok(c) if !self.validate_stream(&c.url, &HashMap::new(), Some(c.size)).await => {
@@ -704,35 +674,6 @@ impl Orchestrator {
         }
         tracing::debug!(video_id, "video: no usable format");
         None
-    }
-
-    /// A new tracking block for a play whose stream came from somewhere that was already pinged: a
-    /// Repeat One loop, or a replay off the stream cache (#764). A tracking block is good for one
-    /// play; music.youtube.com fetches a fresh `/player` for every loop, so each gets its own
-    /// `ei`/`plid`, and reusing the first play's would fold the replays into it. One `/player`,
-    /// nothing resolved.
-    pub async fn fresh_ping(
-        &self,
-        video_id: &str,
-        disabled: &HashSet<String>,
-    ) -> Option<PlaybackPing> {
-        // One request, to the first client the user hasn't turned off: WEB_REMIX unless they have,
-        // and then the fallback that most likely served the first play's block.
-        let key = std::iter::once(MAIN_CLIENT)
-            .chain(STREAM_FALLBACK_ORDER)
-            .find(|k| !disabled.contains(*k))?;
-        let client = self.clients.get(key)?;
-        let sts = if key == MAIN_CLIENT || client.use_signature_timestamp {
-            self.cipher.signature_timestamp().await
-        } else {
-            None
-        };
-        let pot = match self.it.visitor_data() {
-            Some(vd) if client.use_web_po_tokens => self.potoken.get_session_po_token(&vd).await,
-            _ => None,
-        };
-        let resp = self.it.player(client, video_id, None, sts, pot.as_deref()).await.ok()?;
-        playback_ping(&resp, key)
     }
 
     /// Keep a music video's WEB_REMIX reply for [`resolve_video`](Self::resolve_video).
@@ -838,7 +779,15 @@ impl Orchestrator {
         if let Some(u) = format.direct_url() {
             return Some(u.to_owned());
         }
+        // No cipher webview on mobile (see `resolve`): a ciphered format is simply unplayable.
+        #[cfg(mobile)]
+        {
+            let _ = video_id;
+            return None;
+        }
+        #[cfg(not(mobile))]
         let cipher = format.cipher_string()?;
+        #[cfg(not(mobile))]
         self.cipher.deobfuscate_stream_url(cipher, video_id).await
     }
 
@@ -1079,10 +1028,12 @@ fn main_loudness(resp: &PlayerResponse) -> Option<f64> {
 }
 
 fn playback_ping(resp: &PlayerResponse, client: &str) -> Option<PlaybackPing> {
-    let t = resp.playback_tracking.as_ref()?;
-    let url = t.videostats_playback_url.as_ref().and_then(|b| b.base_url.clone())?;
-    let watchtime_url = t.videostats_watchtime_url.as_ref().and_then(|b| b.base_url.clone());
-    Some(PlaybackPing { url, client: client.to_owned(), watchtime_url })
+    let url = resp
+        .playback_tracking
+        .as_ref()
+        .and_then(|t| t.videostats_playback_url.as_ref())
+        .and_then(|b| b.base_url.clone())?;
+    Some(PlaybackPing { url, client: client.to_owned() })
 }
 
 fn best_thumbnail(resp: &PlayerResponse) -> Option<String> {

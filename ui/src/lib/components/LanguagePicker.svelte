@@ -95,14 +95,4 @@
 		<p class="px-1 py-6 text-center text-xs text-muted-foreground">{t('common.no_matches')}</p>
 	{/if}
 
-	<!-- Every catalog but English is volunteer work in progress, and this is where somebody notices
-	     their language is at 61%. -->
-	<button
-		type="button"
-		onclick={() => api.openExternal('https://hosted.weblate.org/engage/limusic/')}
-		class="mt-2 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-	>
-		<HugeiconsIcon icon={TranslateIcon} strokeWidth={2} class="size-3.5" />
-		{t('settings.general.language_contribute')}
-	</button>
 </div>

@@ -57,6 +57,29 @@ const LOGIN_URL: &str =
 const ADD_ACCOUNT_URL: &str =
     "https://accounts.google.com/AddSession?service=youtube&continue=https://music.youtube.com/";
 
+/// Floating Close button for the full-screen sign-in webview on mobile.
+#[cfg(mobile)]
+const CLOSE_BUTTON_JS: &str = r#"
+(function () {
+  if (window.top !== window) return;
+  function add() {
+    if (document.getElementById('remuzik-close') || !document.body) return;
+    var b = document.createElement('a');
+    b.id = 'remuzik-close';
+    b.href = 'remuzik-cancel://close';
+    b.textContent = '\u2715  Close';
+    b.style.cssText = 'position:fixed;z-index:2147483647;left:12px;top:calc(env(safe-area-inset-top) + 8px);' +
+      'padding:8px 14px;border-radius:999px;background:rgba(0,0,0,.65);color:#fff;font:600 14px -apple-system,sans-serif;' +
+      'text-decoration:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)';
+    document.body.appendChild(b);
+    document.documentElement.style.setProperty('padding-top', 'calc(env(safe-area-inset-top) + 24px)', 'important');
+  }
+  add();
+  document.addEventListener('DOMContentLoaded', add);
+  new MutationObserver(add).observe(document.documentElement, { childList: true, subtree: true });
+})();
+"#;
+
 /// Open the login webview. Returns immediately; sign-in completes asynchronously (the UI learns via
 /// the `auth-changed` event, or `login-error` on failure). `add_account` picks the AddSession
 /// flow so an additional Google account can be added while another is signed in.
@@ -118,9 +141,28 @@ pub fn open_login(app: AppHandle, state: Arc<AppState>, add_account: bool) {
         let url = if add_account { ADD_ACCOUNT_URL } else { LOGIN_URL };
         let Ok(url) = tauri::Url::parse(url) else { return };
         let builder = WebviewWindowBuilder::new(&app2, LOGIN_LABEL, WebviewUrl::External(url))
-            .title("Sign in to YouTube Music")
-            .inner_size(480.0, 720.0)
-            .on_page_load(move |_w, payload| {
+            .title("Sign in to YouTube Music");
+        // Desktop: a fixed-size sign-in window. Mobile: no explicit size, so the webview takes the
+        // whole screen (a 480x720 frame left it floating over the app on iOS).
+        #[cfg(desktop)]
+        let builder = builder.inner_size(480.0, 720.0);
+        // Mobile has no window chrome, and a full-screen Google page has no way back. Inject a
+        // floating Close button; it navigates to a private scheme that `on_navigation` turns into
+        // closing this webview.
+        #[cfg(mobile)]
+        let builder = {
+            let app3 = app2.clone();
+            builder
+                .initialization_script(CLOSE_BUTTON_JS)
+                .on_navigation(move |url| {
+                    if url.scheme() == "remuzik-cancel" {
+                        close_login(&app3);
+                        return false;
+                    }
+                    true
+                })
+        };
+        let builder = builder.on_page_load(move |_w, payload| {
                 if matches!(payload.event(), PageLoadEvent::Finished)
                     && payload.url().host_str() == Some("music.youtube.com")
                 {
@@ -132,7 +174,19 @@ pub fn open_login(app: AppHandle, state: Arc<AppState>, add_account: bool) {
             None => builder,
         };
         match crate::http::proxied(builder).build() {
-            Ok(win) => no_webgl(&win),
+            Ok(win) => {
+                no_webgl(&win);
+                // The webview is not always attached to its window yet at this point, so give UIKit a
+                // moment and then make it key (see `make_key_ios`).
+                #[cfg(target_os = "ios")]
+                {
+                    let w = win.clone();
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(400)).await;
+                        make_key_ios(&w);
+                    });
+                }
+            }
             Err(e) => {
                 let _ = app2.emit("login-error", format!("Couldn't open the sign-in window: {e}"));
             }
@@ -140,6 +194,57 @@ pub fn open_login(app: AppHandle, state: Arc<AppState>, add_account: bool) {
     });
     if let Err(e) = dispatched {
         let _ = app.emit("login-error", format!("Couldn't open the sign-in window: {e}"));
+    }
+}
+
+/// Make the sign-in webview's window the key window (iOS).
+///
+/// The app declares `UIApplicationSupportsMultipleScenes` (CarPlay needs it), and with that set tao's
+/// `set_focus` only *requests a scene activation* instead of making the window it just created key.
+/// The second window then shows the Google page, but WebKit never raises the keyboard for a window
+/// that is not key. Only `makeKeyWindow`: no `makeKeyAndVisible` (it also un-hides) and no first
+/// responder change, which could take focus away from the field the page just focused. It does
+/// nothing when the window already is key or has no scene, and it logs what it found so a device
+/// that still has no keyboard can be diagnosed from `remuzik.log`.
+#[cfg(target_os = "ios")]
+fn make_key_ios<R: tauri::Runtime>(wv: &impl WebviewLike<R>) {
+    wv.run(|view| unsafe {
+        use objc2::{msg_send, runtime::AnyObject};
+        let view = view as *mut AnyObject;
+        if view.is_null() {
+            tracing::info!(target: "login", "key window: no webview");
+            return;
+        }
+        let window: *mut AnyObject = msg_send![view, window];
+        if window.is_null() {
+            tracing::info!(target: "login", "key window: webview has no window yet");
+            return;
+        }
+        let scene: *mut AnyObject = msg_send![window, windowScene];
+        let was_key: bool = msg_send![window, isKeyWindow];
+        if !was_key && !scene.is_null() {
+            let () = msg_send![window, makeKeyWindow];
+        }
+        let now_key: bool = msg_send![window, isKeyWindow];
+        tracing::info!(target: "login", has_scene = !scene.is_null(), was_key, now_key, "key window");
+    });
+}
+
+/// `Webview` and `WebviewWindow` both expose `with_webview`; this lets one helper take either.
+#[cfg(target_os = "ios")]
+trait WebviewLike<R: tauri::Runtime> {
+    fn run(&self, f: impl FnOnce(*mut std::ffi::c_void) + Send + 'static);
+}
+#[cfg(target_os = "ios")]
+impl<R: tauri::Runtime> WebviewLike<R> for tauri::Webview<R> {
+    fn run(&self, f: impl FnOnce(*mut std::ffi::c_void) + Send + 'static) {
+        let _ = self.with_webview(move |wv| f(wv.inner()));
+    }
+}
+#[cfg(target_os = "ios")]
+impl<R: tauri::Runtime> WebviewLike<R> for tauri::WebviewWindow<R> {
+    fn run(&self, f: impl FnOnce(*mut std::ffi::c_void) + Send + 'static) {
+        let _ = self.with_webview(move |wv| f(wv.inner()));
     }
 }
 
@@ -193,13 +298,21 @@ pub async fn refresh_session(app: AppHandle, state: Arc<AppState>) {
         let Ok(url) = tauri::Url::parse(REFRESH_URL) else { return };
         // Not 1x1 like the cipher harness: this is a real page, and YouTube's own startup is what
         // makes Google hand out the rotated cookies.
-        let builder = WebviewWindowBuilder::new(&app2, REFRESH_LABEL, WebviewUrl::External(url))
+        let builder = WebviewWindowBuilder::new(&app2, REFRESH_LABEL, WebviewUrl::External(url));
+        // Window chrome only exists on desktop.
+        #[cfg(desktop)]
+        let builder = builder
             .title("YouTube Music")
             .visible(false)
             .inner_size(1024.0, 768.0)
             .skip_taskbar(true)
             .decorations(false)
             .focused(false);
+        // Mobile: a second window is a full-screen webview. Left visible it covers the whole app
+        // with a blank music.youtube.com page every time the session refreshes (a track change is
+        // enough), so keep it hidden and out of focus.
+        #[cfg(mobile)]
+        let builder = builder.visible(false).inner_size(1.0, 1.0).transparent(true);
         let builder = match LOGIN_UA {
             Some(ua) => builder.user_agent(ua),
             None => builder,

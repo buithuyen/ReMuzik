@@ -4,7 +4,7 @@ Thanks for wanting to help. This is a small project, so this is short.
 
 ## Before you start
 
-- **Downloads are out of scope.** The desktop app won't get offline downloads,
+- **Downloads are out of scope.** The app won't get offline downloads,
   and a PR adding them will be closed. The reasoning is in
   [this discussion](https://github.com/SimoHypers/limusic/discussions/291).
 - **Planning a big feature? Talk to me first.** Open an issue describing what
@@ -17,16 +17,14 @@ Thanks for wanting to help. This is a small project, so this is short.
 ## Getting set up
 
 Prerequisites and the build are in the [README](README.md#building-from-source).
-Windows and macOS specifics live in [docs/BUILD-PLATFORMS.md](docs/BUILD-PLATFORMS.md).
 
 Run the app with hot reload:
 
 ```bash
-cargo tauri dev
+scripts/ios-run.sh simulator
 ```
 
-That is `cargo tauri`, not `pnpm tauri`: the CLI is the Rust one
-(`cargo install tauri-cli`), and `ui/package.json` has no tauri script.
+That wraps `cargo tauri ios dev` (`cargo install tauri-cli`; `ui/package.json` has no tauri script).
 
 ## Formatting
 
@@ -52,7 +50,7 @@ commas). Match the style of the file you are in.
 
 ```bash
 cargo test --all                                        # everything, no network
-cargo test -p limusic-app --lib -- --ignored --nocapture   # hits live lyrics APIs
+cargo test -p remuzik-app --lib -- --ignored --nocapture   # hits live lyrics APIs
 cd ui && pnpm check                                     # svelte-check + types
 ```
 
@@ -70,19 +68,7 @@ cargo test -p innertube --features integration-tests -- --nocapture
 
 Run these after changing the client list, the cipher, or anything in the resolve
 path. A failure usually means YouTube changed something rather than that your
-patch is wrong; `.github/workflows/stream-health.yml` runs them nightly and says
-what each one means.
-
-On macOS the test binaries link libmpv just like the app does, so they need the
-same `LIBRARY_PATH` as the build or they fail to link with
-`ld: library 'mpv' not found`:
-
-```bash
-export LIBRARY_PATH="$(brew --prefix)/lib:$LIBRARY_PATH"
-```
-
-See [docs/BUILD-PLATFORMS.md](docs/BUILD-PLATFORMS.md) for the rest of the macOS
-setup.
+patch is wrong.
 
 ## Pull requests
 
@@ -111,11 +97,7 @@ setup.
 Translations live in `ui/src/lib/locales/` as nested JSON, one file per language,
 with `en.json` as the source of truth.
 
-**Use [Weblate](https://hosted.weblate.org/projects/limusic/) rather than editing
-the JSON by hand.** It shows you the English original beside each string, flags
-translations that went stale when the English changed, and opens the pull request
-for you. Hand-edited JSON tends to drift out of sync with `en.json` within a
-release or two.
+Edit the JSON directly and keep `en.json` in step with any new key you add.
 
 Two things to know:
 
@@ -125,7 +107,7 @@ Two things to know:
 - A missing key is not a bug. Anything a catalog does not have falls back to
   English at runtime, so a partial translation is safe to ship.
 
-Adding a new language: Weblate creates the JSON file, then import it in
+Adding a new language: Create the JSON file, then import it in
 `ui/src/lib/locales/index.ts` and add the locale to `LocaleId`, `LOCALES` and
 `translations` there so the picker offers it.
 
@@ -143,8 +125,7 @@ Adding a new language: Weblate creates the JSON file, then import it in
   hardcoded white is invisible in half of them.
 - **Visual effects follow [docs/UI-PERFORMANCE.md](docs/UI-PERFORMANCE.md).**
   Read it before adding a blur, shadow, hover animation or `backdrop-filter`.
-  Linux, Windows and macOS run three different webviews, and an effect that is
-  free on your machine can make the app lag on someone else's.
+  Older iPhones have far less GPU headroom than your device.
 
 ## A note on scope
 

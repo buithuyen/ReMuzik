@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { flags } from '$lib/flags.svelte';
+	import { parallax } from '$lib/gestures';
 	import { untrack, tick } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -28,10 +30,9 @@
 		Search01Icon
 	} from '@hugeicons/core-free-icons';
 	import { Button } from '$lib/components/ui/button';
-	import { Switch } from '$lib/components/ui/switch';
 	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
-	import LimusicLoader from '$lib/components/LimusicLoader.svelte';
+	import ReMuzikLoader from '$lib/components/ReMuzikLoader.svelte';
 	import TrackRow from '$lib/components/TrackRow.svelte';
 	import TrackColumns, { chosen, loadMyPlays, myPlays } from '$lib/components/TrackColumns.svelte';
 	import { availableColumns, fitColumns } from '$lib/trackcolumns';
@@ -52,7 +53,7 @@
 	import { getCached, putCached, invalidateCachedPrefix } from '$lib/pagecache';
 	import { thumb } from '$lib/thumb';
 	import { appearance } from '$lib/theme.svelte';
-	import { anchorMenu, fitMenu, NO_ANCHOR } from '$lib/menu';
+	import { anchorMenu, fitMenu, NO_ANCHOR, toPageBar } from '$lib/menu';
 	import { rowWindow } from '$lib/rows';
 	import { rowScroller } from '$lib/rows.svelte';
 	import { restoreTo } from '$lib/scrollrestore';
@@ -107,9 +108,7 @@
 	let error = $state<string | null>(null);
 	let loadingMore = $state(false);
 	let moreError = $state(false);
-	// State so the end-of-window effect runs again once a page has fully settled: `pl` lands a
-	// microtask before this clears, and a rerun in between would get the finished promise back.
-	let inflight = $state.raw<Promise<void> | null>(null);
+	let inflight: Promise<void> | null = null;
 	// The delete confirmation dialog, and the request it is waiting on.
 	let confirmingDelete = $state(false);
 	let deleting = $state(false);
@@ -250,29 +249,18 @@
 	// Kept on this machine (#251): no YouTube item behind it, so no radio and nothing to share, and
 	// every row is already here (no pages to walk).
 	const isLocalList = $derived(api.isLocalPlaylist(id));
-	// Imported from a Spotify link (#375): the header offers to bring it up to date with Spotify,
-	// and the menu to keep it up to date on its own.
-	let spotify = $state<{ url: string; auto: boolean } | null>(null);
+	// Imported from a Spotify link (#375): the header offers to bring it up to date with Spotify.
+	let spotifyUrl = $state<string | null>(null);
 	$effect(() => {
 		const pid = id;
-		spotify = null;
+		spotifyUrl = null;
 		api
 			.importSource(pid)
-			.then((src) => {
-				if (pid === id) spotify = src;
+			.then((url) => {
+				if (pid === id) spotifyUrl = url;
 			})
 			.catch(() => {});
 	});
-	function setAutoUpdate(on: boolean) {
-		// This playlist's record: a failure after navigating away rolls back this one, not the next.
-		const src = spotify;
-		if (!src) return;
-		src.auto = on;
-		api.importSetAuto(id, on).catch((e) => {
-			src.auto = !on;
-			toast.error(String(e));
-		});
-	}
 	const updatingFromSpotify = $derived(imp.snapshot?.update === id);
 	// YouTube's auto-built 2x2 collage of the first four tracks. It comes off yt3 with an `=s<size>`
 	// suffix; every cover somebody actually chose (uploaded here, in YTM, or in Studio) arrives as
@@ -747,8 +735,8 @@
 		cacheCurrent();
 	}
 
-	// One page at a time, shared: the end-of-window trigger and the "load the rest before playing"
-	// walk both go through here, so they can never fire overlapping requests for the same token.
+	// One page at a time, shared: the scroll sentinel and the "load the rest before playing" walk
+	// both go through here, so they can never fire overlapping requests for the same token.
 	// `total` is for a walk: the backend then fetches the pages after this one too (#536).
 	function loadMore(total?: number): Promise<void> {
 		inflight ??= fetchPage(total).finally(() => (inflight = null));
@@ -766,16 +754,12 @@
 			pl = {
 				...pl,
 				items: [...pl.items, ...more.items],
-				// An empty page would leave the window at the end with nothing to show: that's the end.
+				// An empty page would leave the sentinel in view with nothing to show — that's the end.
 				continuation: more.items.length ? more.continuation : undefined
 			};
 			cacheCurrent();
-			// A page handing back the token it was fetched with made no progress. Treated as a failed
-			// one (retry button, and a walk reports the playlist partial), or the window, still at
-			// the end, would fetch it again for as long as it sat there.
-			if (pl.continuation === token) moreError = true;
 		} catch {
-			// Stop auto-loading and offer a retry: auto-retrying at the end of the list would spin.
+			// Stop auto-loading and offer a retry — auto-retrying a visible sentinel would spin.
 			moreError = true;
 		} finally {
 			loadingMore = false;
@@ -856,20 +840,19 @@
 		el.scrollTo({ top, behavior: 'smooth' });
 	}
 
-	// The next page once the window reaches the last rows that have arrived. The window already
-	// overscans past the viewport, so the fetch starts while those rows are still below it. This
-	// was an IntersectionObserver on a sentinel under the rows, which never fired for a reporter
-	// at 125% whose list stopped scrolling with the sentinel just outside the visible box (#652);
-	// the window is worked out from the scroller's own scrollTop, so it reaches the end whenever
-	// the scroller does. A failed page stays failed until the retry button: re-fetching on every
-	// scroll would spin.
-	$effect(() => {
-		if (pl?.continuation && !moreError && !inflight && win.end >= shown.length)
-			untrack(() => loadMore());
-	});
+	// One page per approach to the bottom: the observer only fires when the sentinel *enters* view,
+	// so an appended page that pushes it back out is required before the next fetch. rootMargin
+	// starts the fetch early enough that the rows are usually there by the time you reach them.
+	function sentinel(node: HTMLElement) {
+		const io = new IntersectionObserver(([e]) => e.isIntersecting && loadMore(), {
+			rootMargin: '600px 0px'
+		});
+		io.observe(node);
+		return () => io.disconnect();
+	}
 
-	// A filter can only match rows that have arrived, so it walks every page in up front rather than
-	// one per approach to the end. Same walk a sort needs, for the same
+	// A filter can only match rows that have arrived, and a narrowed list never pushes the sentinel
+	// back out of view, so the observer fires once and stops. Same walk a sort needs, for the same
 	// reason: the search has to cover the whole playlist, not the pages scrolled so far. The flag
 	// keeps one walk running rather than starting a fresh one on every page it lands.
 	//
@@ -1026,15 +1009,6 @@
 		openAddManyToPlaylist(sortedItems);
 	}
 
-	// The header's shuffle lights while the queue plays this playlist shuffled: the sidebar's #646
-	// rule for "playing from" (not once autoplay has moved past its end), plus the shuffle flag, so
-	// turning shuffle off in the player bar puts it out too.
-	const shuffling = $derived.by(() => {
-		const q = playback.queue;
-		const current = q.items[q.currentIndex];
-		return !!current && !current.autoplay && !!q.shuffle && q.sourceId === id;
-	});
-
 	// Untouched by the sort: the backend shuffles the whole playlist (continuation pages included),
 	// so what order it was handed is irrelevant.
 	function shufflePlay() {
@@ -1186,22 +1160,23 @@
 <!-- relative: the Now playing pill floats over the bottom of the scroller. -->
 <div class="relative flex h-full flex-col">
 	{#if loading}
-		<div class="flex flex-1 items-center justify-center"><LimusicLoader /></div>
+		<div class="flex flex-1 items-center justify-center"><ReMuzikLoader /></div>
 	{:else if error}
 		<div class="p-6"><ErrorState message={error} onRetry={() => load(id)} /></div>
 	{:else if pl}
 		<!-- One scroller for the whole page: the header scrolls away above the rows, same as the
-		     album page. `pb-12` is the Now playing pill's height plus its offset, so at the end of
-		     the list it covers no row (#380 on the queue). -->
+		     album page. `pb-6` leaves the end of the list close to the mini player; the Now playing pill floats over
+		     it, and only shows once the playing row is off screen. -->
 		<div
 			bind:this={scrollerEl}
-			class="content-in min-h-0 flex-1 overflow-y-auto pb-12"
+			class="bleed-x-flush content-in min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-6"
+			style="margin-top: calc(-1 * env(safe-area-inset-top))"
 			{@attach sc.attach}
 			{@attach (node) => dragScroll(node, PLAYLIST_ROW_MIME)}
 		>
-			<div class="relative flex min-h-[38vh] shrink-0 items-end gap-6 overflow-hidden p-6">
+			<div class="relative flex min-h-[32vh] shrink-0 flex-col items-center justify-end gap-4 p-4 text-center sm:min-h-0 sm:flex-row sm:items-end sm:justify-start sm:gap-6 sm:px-6 sm:text-left short:gap-4 short:pb-2 short:[--hero-pt:3.25rem]" style="padding-top: calc(var(--hero-pt, 4rem) + env(safe-area-inset-top))">
 				<!-- The backdrop and its fade share one layer (`art-wash` on the wrapper): see HomeHero. -->
-				<div class="art-wash pointer-events-none absolute inset-0 overflow-hidden">
+				<div class="art-wash pointer-events-none absolute inset-0 overflow-hidden" {@attach parallax()}>
 					{#if backdrop}
 						<img
 							src={backdrop}
@@ -1220,17 +1195,17 @@
 				</div>
 				{#if isOnRepeat}
 					<div
-						class="relative flex h-40 w-40 items-center justify-center rounded-xl bg-primary/10 text-primary shadow-lg"
+						class="relative flex h-40 w-40 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary shadow-lg sm:h-52 sm:w-52 short:h-28 short:w-28"
 					>
 						<HugeiconsIcon icon={ListRestartIcon} class="h-20 w-20" />
 					</div>
 				{:else if art}
-					<img src={art} alt="" class="relative h-40 w-40 rounded-xl object-cover shadow-lg" />
+					<img src={art} alt="" class="relative h-44 w-44 shrink-0 rounded-xl object-cover shadow-lg sm:h-52 sm:w-52 short:h-28 short:w-28" />
 				{:else}
-					<div class="relative h-40 w-40 rounded-xl bg-muted"></div>
+					<div class="relative h-44 w-44 shrink-0 rounded-xl bg-muted sm:h-52 sm:w-52 short:h-28 short:w-28"></div>
 				{/if}
-				<div class="relative min-w-0 flex-1">
-					<div class="flex items-center gap-2 text-xs font-medium uppercase text-muted-foreground">
+				<div class="relative min-w-0 w-full">
+					<div class="flex flex-wrap items-center justify-center gap-2 text-xs font-medium uppercase text-muted-foreground sm:justify-start">
 						{t('common.playlist_singular')}
 						{#if isLocalList}
 							<span
@@ -1247,7 +1222,7 @@
 								title={t('library.collab_tooltip')}>{t('library.collab')}</span
 							>
 						{/if}
-						{#if spotify && (pl.owned || isLocalList)}
+						{#if spotifyUrl && (pl.owned || isLocalList)}
 							<button
 								class="flex cursor-pointer items-center gap-1.5 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-primary transition-colors hover:bg-primary/25 disabled:cursor-default disabled:opacity-60"
 								title={t('import.update_tooltip')}
@@ -1260,7 +1235,7 @@
 							</button>
 						{/if}
 					</div>
-					<h1 class="mt-1 font-heading text-4xl font-bold tracking-tight drop-shadow-lg">
+					<h1 class="mt-1 font-heading text-2xl font-bold tracking-tight drop-shadow-lg sm:text-4xl short:text-2xl">
 						{pl.title ?? t('common.playlist_singular')}
 					</h1>
 					{#if subtitle}<p class="mt-2 text-sm text-muted-foreground">{subtitle}</p>{/if}
@@ -1280,7 +1255,7 @@
 							{/if}
 						</div>
 					{/if}
-					<div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+					<div class="mt-4 flex items-center justify-between gap-2 short:mt-2">
 						<div class="flex items-center gap-2">
 							<Button
 								class="gap-2"
@@ -1290,39 +1265,9 @@
 								<HugeiconsIcon icon={PlayIcon} class="h-4 w-4" />
 								{preparing || resorting ? t('common.sorting') : t('player.play')}
 							</Button>
-							<!-- #416. Not held by a sort like Play: the backend shuffles the real order. The
-							     icons sit edge to edge as one group, set apart from Play by the row's gap. -->
-							<Button
-								variant="ghost"
-								size="icon"
-								class={shuffling
-									? 'bg-primary/15 text-primary hover:bg-primary/25 hover:text-primary dark:hover:bg-primary/25'
-									: 'text-muted-foreground'}
-								aria-label={t('player.shuffle_play')}
-								title={t('player.shuffle_play')}
-								onclick={shufflePlay}
-								disabled={!pl.items.length}
-							>
-								<HugeiconsIcon icon={ShuffleIcon} class="h-5 w-5" />
-							</Button>
-							<Button
-								variant="ghost"
-								size="icon"
-								class="-ml-2 text-muted-foreground"
-								aria-label={t('a11y.playlist_options')}
-								onclick={openMenu}
-							>
-								<HugeiconsIcon icon={MoreVerticalIcon} class="h-5 w-5" />
-							</Button>
-							<TrackSelectButton
-								{selection}
-								class="-ml-2 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition hover:bg-muted hover:text-foreground"
-							/>
 						</div>
-						<!-- Pushed to the far end of the header, away from the play controls. At the narrowest window a
-						     long sort label (another language, "Newest first") would clip it, so the row wraps and
-						     this keeps to the right on its own line. -->
-						<div class="ml-auto flex items-center">
+						<!-- Pushed to the far end of the header, away from the play controls. -->
+						<div class="flex items-center">
 							<Button
 								variant="ghost"
 								size="sm"
@@ -1360,12 +1305,27 @@
 						</div>
 					</div>
 				</div>
-				<div class="absolute right-6 top-6">
+				<!-- Search, select and ⋯ ride the navigation bar beside the back button (see `toPageBar`),
+				     so they stay pinned while the list scrolls. -->
+				<div class="contents" {@attach toPageBar}>
 					<TrackFilter
+						class="max-w-72 min-w-0 flex-1"
 						bind:value={query}
 						placeholder={t('common.search_this_playlist')}
 						onfocus={() => (searchOpened = true)}
 					/>
+					<TrackSelectButton
+						{selection}
+						class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-background/60 shadow-md ring-1 ring-foreground/10 backdrop-blur-md active:scale-95"
+					/>
+					<button
+						type="button"
+						aria-label={t('a11y.playlist_options')}
+						onclick={openMenu}
+						class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-background/60 text-foreground shadow-md ring-1 ring-foreground/10 backdrop-blur-md active:scale-95"
+					>
+						<HugeiconsIcon icon={MoreVerticalIcon} class="h-5 w-5" />
+					</button>
 				</div>
 			</div>
 			<TrackSelectionBar
@@ -1374,7 +1334,7 @@
 				onRemove={isLiked || editable ? removeSelected : undefined}
 			/>
 			<div
-				class="p-4 transition-opacity {resorting ? 'opacity-50' : ''}"
+				class="px-4 pt-1 transition-opacity {resorting ? 'opacity-50' : ''}"
 				aria-busy={resorting}
 			>
 				{#if shown.length}
@@ -1451,9 +1411,12 @@
 							</Button>
 						</div>
 					{:else}
+						<!-- The sentinel sits above the loader: it triggers the next page as it scrolls
+						     into range, so the rest of a long playlist arrives without a button. -->
 						<div aria-busy={loadingMore}>
+							<div {@attach sentinel}></div>
 							{#if loadingMore}
-								<div class="flex justify-center py-6"><LimusicLoader class="size-10" /></div>
+								<div class="flex justify-center py-6"><ReMuzikLoader class="size-10" /></div>
 							{/if}
 						</div>
 					{/if}
@@ -1528,6 +1491,13 @@
 	>
 		<button
 			class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
+			onclick={() => run(shufflePlay)}
+			disabled={!pl?.items.length}
+		>
+			<HugeiconsIcon icon={ShuffleIcon} class="h-4 w-4" /> {t('player.shuffle_play')}
+		</button>
+		<button
+			class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 			onclick={() => run(() => queue(true))}
 			disabled={!pl?.items.length}
 		>
@@ -1567,7 +1537,7 @@
 		>
 			<HugeiconsIcon icon={DashboardSquare02Icon} class="h-4 w-4" /> {t('player.add_to_shortcuts')}
 		</button>
-		{#if !isOnRepeat && !isLocalList}
+		{#if !isOnRepeat && !isLocalList && flags.share}
 			<button
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 				onclick={() => run(() => openShare(asItem()))}
@@ -1603,13 +1573,6 @@
 					{t('library.remove_from_library')}
 				</button>
 			{/if}
-		{/if}
-		{#if spotify && (pl?.owned || isLocalList)}
-			<label class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10">
-				<HugeiconsIcon icon={SpotifyIcon} class="h-4 w-4" />
-				<span class="flex-1">{t('import.keep_updated')}</span>
-				<Switch size="sm" checked={spotify.auto} onCheckedChange={setAutoUpdate} />
-			</label>
 		{/if}
 		{#if editable}
 			<button

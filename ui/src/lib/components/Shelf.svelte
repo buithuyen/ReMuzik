@@ -51,7 +51,6 @@
 		items,
 		onMore,
 		community = false,
-		icon,
 		rich = true,
 		queueAll = true,
 		size = 'medium'
@@ -65,8 +64,6 @@
 		 * fitting more cards as the window grows. The arrows page through the rest.
 		 */
 		community?: boolean;
-		/** Heading icon, for a shelf whose items don't pick one (a mixed "Listen again"). */
-		icon?: IconSvgElement;
 		/** Opt out of the per-kind forms and render plain cards. */
 		rich?: boolean;
 		/**
@@ -88,7 +85,10 @@
 		const counts = new Map<string, number>();
 		for (const i of items) counts.set(i.kind, (counts.get(i.kind) ?? 0) + 1);
 		const [kind, n] = [...counts].sort((a, b) => b[1] - a[1])[0];
-		return n / items.length >= MOSTLY ? (kind as Mode) : 'card';
+		// A shelf that isn't a set (home: `queueAll` false) is only a song shelf when every item is a
+		// song. A stray album or mix beside song columns made the rail as tall as the columns and
+		// left a gap under the cards, and put a "Play all" on a shelf that is mostly not songs.
+		return n / items.length >= (queueAll ? MOSTLY : 1) ? (kind as Mode) : 'card';
 	});
 
 	const ICONS: Record<Mode, IconSvgElement | undefined> = {
@@ -137,8 +137,19 @@
 	const height = $derived(mode === 'song' ? '17rem' : `${WIDTH[size] + 7.5}rem`);
 
 	let row = $state<HTMLDivElement | null>(null);
+	// Paging: only the first slot of each page is a snap point, so a swipe lands on a whole page
+	// instead of drifting card by card. Measured from the slots themselves (their pitch and the
+	// rail's width), because a page holds 1-6 slots depending on window width and card size.
+	let perPage = $state(1);
+	let pageWidth = $state(0);
 	let canLeft = $state(false);
 	let canRight = $state(false);
+	// The edge fades as a mask on the rail, not a gradient painted in the page colour: that one showed
+	// as a flat band against the blurred artwork washes behind it (landscape, where it is wide).
+	const railMask = $derived.by(() => {
+		const g = `linear-gradient(to right, ${canLeft ? 'transparent' : '#000'} 0, #000 4rem, #000 calc(100% - 4rem), ${canRight ? 'transparent' : '#000'} 100%)`;
+		return `mask-image:${g};-webkit-mask-image:${g}`;
+	});
 
 	// A shelf mounts the cards the rail can show, not the twenty it holds. Every slot keeps its box,
 	// so the rail's width, its snap points and the arrows don't change; a slot past the right edge
@@ -173,13 +184,28 @@
 		// mounting out.
 		const edge = row.scrollLeft + row.clientWidth + 320;
 		const slots = row.children;
+		// Slots of the paged kind start at `lead` (song columns follow the leading cards).
+		const lead = mode === 'song' ? others.length : 0;
+		if (slots.length > lead + 1) {
+			const a = slots[lead] as HTMLElement;
+			const pitch = (slots[lead + 1] as HTMLElement).offsetLeft - a.offsetLeft;
+			if (pitch > 0) {
+				// The rail is 16px wider than its content on each side (-mx-4 px-4).
+				const n = Math.max(1, Math.floor((row.clientWidth - 32 + (pitch - a.offsetWidth)) / pitch));
+				if (n !== perPage) perPage = n;
+				pageWidth = n * pitch;
+			}
+		}
 		let need = shown;
 		while (need < slots.length && (slots[need] as HTMLElement).offsetLeft < edge) need++;
 		if (need > shown) shown = need;
 	}
 
 	function page(dir: 1 | -1) {
-		row?.scrollBy({ left: dir * Math.round(row.clientWidth * 0.9), behavior: 'smooth' });
+		row?.scrollBy({
+			left: dir * Math.round(pageWidth || row.clientWidth * 0.9),
+			behavior: 'smooth'
+		});
 	}
 
 	// The rail is measured when its size changes, which is also when it is first laid out and when
@@ -219,7 +245,7 @@
 	style="contain-intrinsic-size: auto {height};"
 >
 	{#if title || onMore}
-		<SectionHeading title={title ?? ''} icon={icon ?? ICONS[mode]} {onMore}>
+		<SectionHeading title={title ?? ''} icon={ICONS[mode]} {onMore}>
 			{#if songs.length}
 				<button
 					onclick={playAll}
@@ -233,25 +259,28 @@
 	{/if}
 	<div class="group/shelf relative">
 		<div
-			class="rail flex snap-x overflow-x-auto pb-2 {mode === 'song'
+			class="rail -mx-4 flex snap-x snap-mandatory scroll-pl-4 overflow-x-auto px-4 {mode === 'song'
 				? 'gap-0'
 				: community
 					? 'gap-3'
 					: 'gap-2'}"
+			style={railMask}
 			bind:this={row}
 			onscroll={update}
 			{@attach measured}
 		>
 			{#if mode === 'song'}
 				{#each others as item, i (item.id)}
-					<div class="min-w-0 shrink-0 snap-start pr-4" style={cardWidth()}>
+					<div class="min-w-0 shrink-0 snap-start snap-always pr-4" style={cardWidth()}>
 						{#if i < shown}<MediaCard {item} />{/if}
 					</div>
 				{/each}
 				<!-- A gutter between columns, not a rule down each one: the rows' own hover fill already
 				     shows where a column ends, and the rules were four more lines per shelf (#319). -->
 				{#each columns as col, c (c)}
-					<div class="min-w-0 shrink-0 snap-start {SONG_SLOT} pr-6">
+					<div
+						class="min-w-0 shrink-0 {c % perPage === 0 ? 'snap-start snap-always' : ''} {SONG_SLOT} pr-6"
+					>
 						{#each others.length + c < shown ? col : [] as song, r (song.video_id + ':' + r)}
 							<TrackRow
 								{song}
@@ -272,7 +301,7 @@
 					<!-- min-w-0: a flex item's automatic minimum size is its min-content, which overrides
 					     the basis, so without this a card with a long title grows past its slot. -->
 					<div
-						class="min-w-0 shrink-0 snap-start {own && community
+						class="min-w-0 shrink-0 {i % perPage === 0 ? 'snap-start snap-always' : ''} {own && community
 							? 'basis-full sm:basis-[calc((100%-0.75rem)/2)] lg:basis-[calc((100%-2.25rem)/4)]'
 							: ''}"
 						style={own && community ? undefined : cardWidth(own && mode === 'playlist')}
@@ -301,7 +330,7 @@
 		     insert dirties layout from the document root, and it used to happen under the pointer,
 		     the first time each shelf was hovered or scrolled past. -->
 		<div
-			class="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-background to-transparent {canLeft
+			class="pointer-events-none absolute inset-y-0 left-0 hidden w-16 bg-gradient-to-r from-background to-transparent {canLeft
 				? ''
 				: 'invisible'}"
 		></div>
@@ -315,7 +344,7 @@
 			<HugeiconsIcon icon={ArrowLeft01Icon} class="h-4 w-4" />
 		</button>
 		<div
-			class="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-background to-transparent {canRight
+			class="pointer-events-none absolute inset-y-0 right-0 hidden w-16 bg-gradient-to-l from-background to-transparent {canRight
 				? ''
 				: 'invisible'}"
 		></div>

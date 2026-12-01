@@ -32,12 +32,12 @@ export const DEFAULT_COLUMNS: TrackColumn[] = ['album', 'added', 'by', 'plays', 
  * as the window.
  */
 export const TITLE = 'flex-[4_1_0%]';
-export const END = 'w-44 justify-end';
+export const END = 'w-auto justify-end sm:w-48';
 export const CELL: Record<Exclude<TrackColumn, 'duration'>, string> = {
 	album: 'min-w-0 flex-[3_1_0%]',
 	added: 'w-28 shrink-0',
-	by: 'w-16 shrink-0',
-	plays: 'w-14 shrink-0 text-right',
+	by: 'w-16 shrink-0 max-sm:hidden',
+	plays: 'w-14 shrink-0 text-right max-sm:hidden',
 	mine: 'w-16 shrink-0 text-right'
 };
 

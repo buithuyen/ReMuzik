@@ -58,10 +58,10 @@ export function watchListenBrainz(): () => void {
 }
 
 /** Validate and store a pasted user token. */
-export async function connectListenBrainz(token: string, url?: string) {
+export async function connectListenBrainz(token: string) {
 	listenbrainz.connecting = true;
 	try {
-		await api.listenbrainzConnect(token, url);
+		await api.listenbrainzConnect(token);
 	} catch (err) {
 		listenbrainz.connecting = false;
 		toast.error(String(err));

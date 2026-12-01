@@ -25,7 +25,7 @@
 		Timer01Icon,
 		TranslateIcon
 	} from '@hugeicons/core-free-icons';
-	import LimusicLoader from './LimusicLoader.svelte';
+	import ReMuzikLoader from './ReMuzikLoader.svelte';
 	import * as Popover from '$lib/components/ui/popover';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -34,6 +34,7 @@
 	import { t, currentLocale } from '$lib/i18n.svelte';
 	import { KIND_CLASS, KIND_LABEL, lyricsKind } from '$lib/lyricsSources';
 	import { goto } from '$app/navigation';
+	import { flags } from '$lib/flags.svelte';
 	import { limusic } from '$lib/limusic.svelte';
 	import { REPORT_REASONS, creditNames, feedbackErrorKey, nextVote, withVote } from '$lib/limusic';
 	import { link } from '$lib/link.svelte';
@@ -206,13 +207,13 @@
 		refresh();
 	}
 
-	/** The lyric editor, for songs the service can file: not a local file or a broadcast, and not
-	 *  while the bar controls another device. Offered during a typed search too: the editor starts
-	 *  from the playing song, never the search, and a song nothing was found for reaches it after
-	 *  the search this picker opens with. Navigating closes the player view and theater mode by
-	 *  themselves. */
+	/** The lyric editor, for songs the service can file: not a local file or a broadcast, not while
+	 *  the bar controls another device, and not from a typed search, whose lyrics may be another
+	 *  song's. Navigating closes the player view and theater mode by themselves. */
 	const canEdit = $derived(
+		flags.lyrics_community &&
 		limusic.available &&
+			!query &&
 			!api.isLocalId(track.videoId) &&
 			!playback.now?.live &&
 			!link.remote
@@ -239,7 +240,8 @@
 	// For the lyric Limusic has live, when that is the one on screen. No sign-in: the first vote or
 	// report makes an anonymous account, silently, as the first submit does.
 	const rateable = $derived(
-		lyrics?.provider === 'limusic' && (limusic.available || limusic.signedIn) && !api.isLocalId(track.videoId)
+		flags.lyrics_community &&
+			lyrics?.provider === 'limusic' && (limusic.available || limusic.signedIn) && !api.isLocalId(track.videoId)
 	);
 	/** The votes, mine among them. Null while they load, and when there is nothing to vote on. */
 	let rating = $state<api.LimusicLyricState | null>(null);
@@ -364,6 +366,7 @@
 		side="top"
 		align="start"
 		sideOffset={8}
+		collisionPadding={{ top: 72, bottom: 88, left: 12, right: 12 }}
 		class="max-h-[min(40rem,var(--bits-popover-content-available-height))] w-[22rem] max-w-[calc(100vw-2rem)] gap-0 overflow-hidden p-0"
 	>
 		<div class="flex items-start gap-3 border-b px-4 pb-3 pt-3.5">
@@ -428,7 +431,7 @@
 						</span>
 					</span>
 					{#if busy === 'auto'}
-						<LimusicLoader class="size-4" />
+						<ReMuzikLoader class="size-4" />
 					{:else if !pinned}
 						<HugeiconsIcon icon={Tick02Icon} class="h-4 w-4 shrink-0 text-primary" />
 					{/if}
@@ -477,7 +480,7 @@
 								>{/if}
 						</span>
 						{#if busy === p.id}
-							<LimusicLoader class="size-4" />
+							<ReMuzikLoader class="size-4" />
 						{/if}
 						{#if r.status === 'loading'}
 							<span class="flex shrink-0 items-center gap-1.5">
@@ -667,28 +670,7 @@
 			</button>
 		{/if}
 
-		{#if canEdit}
-			<!-- The way into the lyric editor: the one row here with a filled icon and a second line,
-			     so it does not pass for another setting. It knows about a draft. -->
-			<button
-				class="flex w-full cursor-pointer items-center gap-3 border-t px-3.5 py-3 text-left transition-colors hover:bg-muted/50"
-				onclick={openEditor}
-			>
-				<span class="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground">
-					<!-- icon swap via altIcon/showAlt: `icon` is frozen at mount -->
-					<HugeiconsIcon icon={Tap01Icon} altIcon={PencilEdit02Icon} showAlt={!!draft || improving} class="size-[18px]" />
-				</span>
-				<span class="min-w-0 flex-1">
-					<span class="block text-sm font-semibold">
-						{draft ? t('lyrics.draft') : improving ? t('lyrics.improve') : t('lyrics.sync')}
-					</span>
-					<span class="block text-[12.5px] leading-snug text-muted-foreground">
-						{draft ? t('lyrics.draft_hint', draft) : improving ? t('lyrics.improve_hint') : t('lyrics.sync_hint')}
-					</span>
-				</span>
-				<HugeiconsIcon icon={ArrowRight01Icon} class="size-3.5 shrink-0 text-muted-foreground" />
-			</button>
-		{/if}
+		<!-- The lyric editor (Limusic Lyrics contributions) is not part of the mobile app. -->
 
 		{#if searchOpen}
 			<form class="space-y-2 border-t px-4 py-3" onsubmit={search}>

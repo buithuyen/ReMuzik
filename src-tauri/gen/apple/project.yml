@@ -1,0 +1,203 @@
+name: remuzik-app
+options:
+  bundleIdPrefix: com.remuzik
+  deploymentTarget:
+    iOS: 15.0
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: 11.0.0
+fileGroups: [../../src]
+configs:
+  debug: debug
+  release: release
+settingGroups:
+  app:
+    base:
+      PRODUCT_NAME: ReMuzik
+      PRODUCT_BUNDLE_IDENTIFIER: com.remuzik.app
+targetTemplates:
+  app:
+    type: application
+    sources:
+      - path: Sources
+    scheme:
+      environmentVariables:
+        RUST_BACKTRACE: full
+        RUST_LOG: info
+    settings:
+      groups: [app]
+targets:
+  remuzik-app_iOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+        excludes:
+          # The widget extension's own sources; Sources/Shared is compiled into both targets.
+          - "Widget/**"
+      - path: Assets.xcassets
+      # Exclude built static libs: regenerating with xcodegen after a build
+      # otherwise turns the per-configuration libapp.a copies into colliding
+      # resources ("Multiple commands produce …/libapp.a"). They are linked
+      # via LIBRARY_SEARCH_PATHS, never bundled as resources.
+      - path: Externals
+        excludes: ["**/*.a"]
+      - path: remuzik-app_iOS
+      - path: assets
+        buildPhase: resources
+        type: folder
+      - path: LaunchScreen.storyboard
+    info:
+      path: remuzik-app_iOS/Info.plist
+      properties:
+        CFBundleDisplayName: ReMuzik
+        LSRequiresIPhoneOS: true
+        UILaunchStoryboardName: LaunchScreen
+        UIRequiredDeviceCapabilities: [arm64, metal]
+        # iOS 27 SDK aborts at launch without a static scene config (tao uses TaoSceneDelegate).
+        # SupportsMultipleScenes must be true: tao only wires TaoSceneDelegate when this is set,
+        # otherwise the window is created but never attached to a UIWindowScene (black screen).
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default Configuration
+                UISceneDelegateClassName: TaoSceneDelegate
+            # CarPlay: ReMuzikCarPlay.m. tao's app delegate answers every scene request with its own
+            # window-scene config, so ReMuzikCarPlayRouter wraps that answer for this role.
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneConfigurationName: CarPlay
+                UISceneDelegateClassName: ReMuzikCarPlayDelegate
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes: [audio]
+        # Widget buttons fall back to opening the app through this scheme.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.remuzik.app
+            CFBundleURLSchemes: [remuzik]
+        NSLocalNetworkUsageDescription: ReMuzik loads its UI from the Mac over the local network during development.
+        NSBonjourServices: [_http._tcp.]
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoads: true
+        CFBundleShortVersionString: 0.1.0
+        CFBundleVersion: "26112701"
+    entitlements:
+      path: remuzik-app_iOS/remuzik-app_iOS.entitlements
+      properties:
+        # Registered on the com.remuzik.app App ID in the Apple Developer portal.
+        com.apple.developer.carplay-audio: true
+        # Shared now-playing snapshot between the app, the widget extension.
+        com.apple.security.application-groups: [group.com.remuzik.app]
+    scheme:
+      environmentVariables:
+        RUST_BACKTRACE: full
+        RUST_LOG: info
+    settings:
+      base:
+        DEVELOPMENT_TEAM: HRJ3G63Q48
+        ENABLE_BITCODE: false
+        ARCHS: [arm64]
+        VALID_ARCHS: arm64 
+        LIBRARY_SEARCH_PATHS[arch=x86_64]: $(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
+        LIBRARY_SEARCH_PATHS[arch=arm64]: $(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
+        ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: true
+        # No -ObjC: it force-loads every member of libapp.a and duplicates Tauri.o (swift-rs copies from
+        # tauri and each plugin). Firebase via SPM does not need it.
+        # Crashlytics symbolication needs dSYMs in release builds.
+        DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+        EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+      groups: [app]
+    dependencies:
+      - target: remuzik-widget
+        embed: true
+      - framework: libapp.a
+        embed: false
+      - package: Firebase
+        product: FirebaseCore
+      - package: Firebase
+        product: FirebaseAnalytics
+      - package: Firebase
+        product: FirebaseCrashlytics
+      - package: Firebase
+        product: FirebaseRemoteConfig
+      - sdk: AppIntents.framework
+        weak: true
+      - sdk: AVFAudio.framework
+      - sdk: AVFoundation.framework
+      - sdk: CarPlay.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreGraphics.framework
+      - sdk: MediaPlayer.framework
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
+      - sdk: UIKit.framework
+      - sdk: WebKit.framework
+    preBuildScripts:
+      - script: |
+          # Xcode launches build scripts with a bare PATH; find cargo, node and pnpm the way a shell would.
+          export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/Library/pnpm:$HOME/.volta/bin:$PATH"
+          cargo tauri ios xcode-script -v --platform "${PLATFORM_DISPLAY_NAME:?}" --sdk-root "${SDKROOT:?}" --framework-search-paths "${FRAMEWORK_SEARCH_PATHS:?}" --header-search-paths "${HEADER_SEARCH_PATHS:?}" --gcc-preprocessor-definitions "${GCC_PREPROCESSOR_DEFINITIONS:-}" --configuration "${CONFIGURATION:?}" ${FORCE_COLOR} ${ARCHS:?}
+        name: Build Rust Code
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a
+          - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a
+    postBuildScripts:
+      - script: |
+          # Uploads dSYMs to Crashlytics. Skipped when the plist is not bundled (fresh clone).
+          PLIST="${SRCROOT}/remuzik-app_iOS/GoogleService-Info.plist"
+          RUN="${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run"
+          if [ -f "$PLIST" ] && [ -x "$RUN" ]; then "$RUN"; fi
+        name: Upload Crashlytics dSYMs
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - ${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${TARGET_NAME}
+          - $(SRCROOT)/$(BUILT_PRODUCTS_DIR)/$(INFOPLIST_PATH)
+  # Now Playing widgets (home screen, lock screen).
+  # Data comes from the App Group container, written by the app through WidgetBridge.swift; the
+  # extension never links the Rust static lib.
+  remuzik-widget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/Widget
+      - path: Sources/Shared
+    info:
+      path: Sources/Widget/Info.plist
+      properties:
+        CFBundleDisplayName: ReMuzik
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        CFBundleShortVersionString: 0.1.0
+        CFBundleVersion: "26112701"
+    entitlements:
+      path: Sources/Widget/remuzik-widget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.remuzik.app]
+    settings:
+      base:
+        DEVELOPMENT_TEAM: HRJ3G63Q48
+        PRODUCT_BUNDLE_IDENTIFIER: com.remuzik.app.widget
+        # Interactive widget buttons (App Intents).
+        IPHONEOS_DEPLOYMENT_TARGET: 17.0
+        SWIFT_VERSION: 5.0
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: true
+        ENABLE_BITCODE: false
+        ARCHS: [arm64]
+        EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: AppIntents.framework

@@ -40,11 +40,11 @@ use crate::state::AppState;
 /// (via build.rs) — never from source, the repo is public. Registered at
 /// <https://www.last.fm/api/account/create>. Without them the titlebar button errors out with a
 /// clear message instead of silently doing nothing.
-const API_KEY: &str = match option_env!("LIMUSIC_LASTFM_API_KEY") {
+const API_KEY: &str = match option_env!("REMUZIK_LASTFM_API_KEY") {
     Some(v) => v,
     None => "",
 };
-const API_SECRET: &str = match option_env!("LIMUSIC_LASTFM_API_SECRET") {
+const API_SECRET: &str = match option_env!("REMUZIK_LASTFM_API_SECRET") {
     Some(v) => v,
     None => "",
 };
@@ -65,7 +65,7 @@ const ERR_TEMP_UNAVAILABLE: i64 = 16;
 /// How scrobbling behaves, from the Scrobbling settings tab (#327, #404). One JSON blob in the
 /// `lastfm_config` setting, the same pattern as `discord_rpc_config`: a new knob is a field here,
 /// a field in `ui/src/lib/scrobble.ts`, and a control in the tab. Missing or unparseable fields
-/// fall back to [`Default`], which is exactly how Limusic scrobbled before the tab existed.
+/// fall back to [`Default`], which is exactly how ReMuzik scrobbled before the tab existed.
 #[derive(Clone, serde::Deserialize)]
 #[serde(default)]
 pub struct ScrobbleConfig {
@@ -195,9 +195,8 @@ enum Msg {
     Position(f64),
     /// Session key set (connect) or cleared (disconnect).
     Session(Option<String>),
-    /// ListenBrainz `(root, token)` set (connect) or cleared (disconnect). The root travels with
-    /// the token so a listen can never go to one server with the other's token.
-    Token(Option<(String, String)>),
+    /// ListenBrainz user token set (connect) or cleared (disconnect).
+    Token(Option<String>),
     Config(Box<ScrobbleConfig>),
 }
 
@@ -270,7 +269,7 @@ impl LastfmHandle {
 
     /// ListenBrainz connect/disconnect writes here (see `crate::listenbrainz`): same task, same
     /// clock, second credential.
-    pub(crate) fn set_token(&self, token: Option<(String, String)>) {
+    pub(crate) fn set_token(&self, token: Option<String>) {
         let _ = self.tx.send(Msg::Token(token));
     }
 
@@ -284,12 +283,12 @@ impl LastfmHandle {
 }
 
 /// Spawn the scrobbler task. `session_key` is the persisted Last.fm login and `lb_token` the
-/// persisted ListenBrainz `(root, user token)`; `None` parks that half until the user connects. `app` is
+/// persisted ListenBrainz user token; `None` parks that half until the user connects. `app` is
 /// for telling the UI when ListenBrainz refuses listens (see [`Scrobbler::lb_sent`]).
 pub fn spawn(
     app: tauri::AppHandle,
     session_key: Option<String>,
-    lb_token: Option<(String, String)>,
+    lb_token: Option<String>,
     cfg: ScrobbleConfig,
 ) -> LastfmHandle {
     let (tx, mut rx) = unbounded_channel::<Msg>();
@@ -305,7 +304,7 @@ pub fn spawn(
 struct Scrobbler {
     app: tauri::AppHandle,
     session: Option<String>,
-    lb_token: Option<(String, String)>,
+    lb_token: Option<String>,
     /// What ListenBrainz last said is wrong with the token (`listenbrainz::problem`), so the UI
     /// hears about a change once instead of once per track.
     lb_problem: Option<&'static str>,
@@ -321,7 +320,7 @@ impl Scrobbler {
     fn new(
         app: tauri::AppHandle,
         session: Option<String>,
-        lb_token: Option<(String, String)>,
+        lb_token: Option<String>,
         cfg: ScrobbleConfig,
     ) -> Self {
         Scrobbler {
@@ -402,8 +401,8 @@ impl Scrobbler {
         if let Some(sk) = self.session.as_deref() {
             self.now_playing_lastfm(sk, &r).await;
         }
-        if let Some((root, token)) = self.lb_token.clone() {
-            let sent = self.now_playing_listenbrainz(&root, &token, &r).await;
+        if let Some(token) = self.lb_token.clone() {
+            let sent = self.now_playing_listenbrainz(&token, &r).await;
             self.lb_sent(sent);
         }
     }
@@ -423,12 +422,12 @@ impl Scrobbler {
         }
     }
 
-    async fn now_playing_listenbrainz(&self, root: &str, token: &str, r: &Resolved) -> LbSent {
+    async fn now_playing_listenbrainz(&self, token: &str, r: &Resolved) -> LbSent {
         let video_id = self.track.as_ref().map(|t| t.video_id.as_str()).unwrap_or("");
         let payload = serde_json::json!([{
             "track_metadata": crate::listenbrainz::track_metadata(r, video_id, self.duration),
         }]);
-        let sent = crate::listenbrainz::submit(root, token, "playing_now", payload).await;
+        let sent = crate::listenbrainz::submit(token, "playing_now", payload).await;
         match &sent {
             Ok(_) => tracing::debug!(track = %r.title, "listenbrainz now playing sent"),
             Err(e) => tracing::debug!(error = %e, "listenbrainz now playing failed"),
@@ -441,8 +440,8 @@ impl Scrobbler {
         if let Some(sk) = self.session.as_deref() {
             self.scrobble_lastfm(sk, &r).await;
         }
-        if let Some((root, token)) = self.lb_token.clone() {
-            let sent = self.scrobble_listenbrainz(&root, &token, &r).await;
+        if let Some(token) = self.lb_token.clone() {
+            let sent = self.scrobble_listenbrainz(&token, &r).await;
             self.lb_sent(sent);
         }
     }
@@ -466,13 +465,13 @@ impl Scrobbler {
         }
     }
 
-    async fn scrobble_listenbrainz(&self, root: &str, token: &str, r: &Resolved) -> LbSent {
+    async fn scrobble_listenbrainz(&self, token: &str, r: &Resolved) -> LbSent {
         let video_id = self.track.as_ref().map(|t| t.video_id.as_str()).unwrap_or("");
         let payload = serde_json::json!([{
             "listened_at": self.started_at,
             "track_metadata": crate::listenbrainz::track_metadata(r, video_id, self.duration),
         }]);
-        let sent = crate::listenbrainz::submit(root, token, "single", payload).await;
+        let sent = crate::listenbrainz::submit(token, "single", payload).await;
         match &sent {
             Ok(_) => tracing::info!(track = %r.title, "submitted listen to listenbrainz"),
             Err(e) => tracing::warn!(error = %e, "listenbrainz listen failed"),
@@ -953,6 +952,13 @@ pub(crate) fn open_browser(url: &str) -> Result<(), String> {
         } else {
             Err(std::io::Error::last_os_error())
         }
+    };
+    // ponytail: iOS has no process to spawn; opening a link there needs the opener plugin
+    // (UIApplication.open).
+    #[cfg(mobile)]
+    let cmd: std::io::Result<()> = {
+        let _ = url;
+        Err(std::io::ErrorKind::Unsupported.into())
     };
     cmd.map_err(|e| format!("Couldn't open the browser: {e}"))
 }
