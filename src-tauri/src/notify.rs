@@ -2,28 +2,36 @@
 //! setting. Off by default: Linux desktops already show the MPRIS widget, and a notification per
 //! song is a preference, not something everyone wants.
 //!
-//! Only while no Limusic window has focus, unless the song started on its own and the user opted
+//! Only while no ReMuzik window has focus, unless the song started on its own and the user opted
 //! into `track_notifications_focused`: a song they just picked in the app needs no toast, but one
-//! that rolls over while Limusic sits in front may go unseen. Best-effort like `media.rs`: a
+//! that rolls over while ReMuzik sits in front may go unseen. Best-effort like `media.rs`: a
 //! missing notification daemon is a `debug!` line.
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(desktop, unix, not(target_os = "macos")))]
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager};
+#[cfg(desktop)]
+use tauri::Manager;
+use tauri::AppHandle;
 
 /// The last song's notification, closed before the next one is shown so a run of skips leaves one
 /// up, not a stack. Not `replaces_id`: Plasma updates an expired notification in place in its
 /// history and never pops it up again, so only the first skip was visible.
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(desktop, unix, not(target_os = "macos")))]
 static PREV: Mutex<Option<notify_rust::NotificationHandle>> = Mutex::new(None);
 
+/// No song notifications on mobile yet: a local notification there needs the notification plugin
+/// and a permission prompt, and the lock screen's Now Playing already shows the track.
+#[cfg(mobile)]
+pub fn track_changed(_app: &AppHandle, _title: &str, _artists: &str, _even_focused: bool) {}
+
+#[cfg(desktop)]
 pub fn track_changed(app: &AppHandle, title: &str, artists: &str, even_focused: bool) {
     if !even_focused && app.webview_windows().values().any(|w| w.is_focused().unwrap_or(false)) {
-        tracing::debug!("notification skipped: a Limusic window has focus");
+        tracing::debug!("notification skipped: a ReMuzik window has focus");
         return;
     }
     let mut n = notify_rust::Notification::new();
-    n.summary(title).body(artists).appname("Limusic");
+    n.summary(title).body(artists).appname(crate::brand::APP_NAME);
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         // The binary name is the icon name the .deb/.rpm install. An AppImage has no themed icon,

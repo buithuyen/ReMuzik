@@ -47,6 +47,7 @@ pub fn show_main(app: &AppHandle) {
     crate::mini::close(app);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
+        #[cfg(desktop)]
         let _ = w.unminimize();
         let _ = w.set_focus();
         set_main_visible(app, true);
@@ -66,6 +67,7 @@ pub fn set_main_visible(app: &AppHandle, visible: bool) {
 }
 
 /// Shared by both backends: menu ids are the contract between them.
+#[cfg_attr(mobile, allow(dead_code))]
 fn handle_menu(app: &AppHandle, id: &str) {
     match id {
         "show" => show_main(app),
@@ -114,21 +116,21 @@ mod imp {
 
     /// `Handle` isn't `Clone`, so it lives here rather than in Tauri's managed state — that also
     /// keeps [`set_playing`] callable without borrowing across an await.
-    static HANDLE: OnceLock<Handle<LimusicTray>> = OnceLock::new();
+    static HANDLE: OnceLock<Handle<ReMuzikTray>> = OnceLock::new();
 
-    struct LimusicTray {
+    struct ReMuzikTray {
         app: AppHandle,
         playing: bool,
         icon: Vec<Icon>,
     }
 
-    impl Tray for LimusicTray {
+    impl Tray for ReMuzikTray {
         fn id(&self) -> String {
-            "limusic".into()
+            "remuzik".into()
         }
 
         fn title(&self) -> String {
-            "Limusic".into()
+            crate::brand::APP_NAME.into()
         }
 
         fn icon_pixmap(&self) -> Vec<Icon> {
@@ -164,7 +166,7 @@ mod imp {
                 })
             };
             vec![
-                item("Show Limusic", "show"),
+                item(&format!("Show {}", crate::brand::APP_NAME), "show"),
                 MenuItem::Separator,
                 item(if self.playing { "Pause" } else { "Play" }, "play_pause"),
                 item("Next", "next"),
@@ -187,7 +189,7 @@ mod imp {
 
     pub fn init(app: &AppHandle) -> tauri::Result<()> {
         let icon = crate::appicon::current(app).map(|i| icon_pixmap(&i)).unwrap_or_default();
-        let tray = LimusicTray { app: app.clone(), playing: false, icon };
+        let tray = ReMuzikTray { app: app.clone(), playing: false, icon };
         // Registering with the StatusNotifierWatcher is async and can outlive setup(); a failure
         // here costs the tray, not the app, so it's logged rather than propagated.
         //
@@ -224,7 +226,22 @@ mod imp {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+/// iOS has no tray. `init` records that, so nothing ever hides the window into one.
+#[cfg(mobile)]
+mod imp {
+    use tauri::AppHandle;
+
+    pub fn init(_app: &AppHandle) -> tauri::Result<()> {
+        super::set_available(false);
+        Ok(())
+    }
+
+    pub fn set_playing(_app: &AppHandle, _playing: bool) {}
+
+    pub fn set_icon(_app: &AppHandle, _icon: &tauri::image::Image<'_>) {}
+}
+
+#[cfg(all(desktop, not(target_os = "linux")))]
 mod imp {
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
     use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
@@ -238,7 +255,13 @@ mod imp {
     }
 
     pub fn init(app: &AppHandle) -> tauri::Result<()> {
-        let show = MenuItem::with_id(app, "show", "Show Limusic", true, None::<&str>)?;
+        let show = MenuItem::with_id(
+            app,
+            "show",
+            format!("Show {}", crate::brand::APP_NAME),
+            true,
+            None::<&str>,
+        )?;
         let play_pause = MenuItem::with_id(app, "play_pause", "Play", true, None::<&str>)?;
         let next = MenuItem::with_id(app, "next", "Next", true, None::<&str>)?;
         let prev = MenuItem::with_id(app, "prev", "Previous", true, None::<&str>)?;
@@ -263,7 +286,7 @@ mod imp {
         let mut builder = TrayIconBuilder::with_id("main")
             .menu(&menu)
             .show_menu_on_left_click(false)
-            .tooltip("Limusic")
+            .tooltip(crate::brand::APP_NAME)
             .on_menu_event(|app, event| handle_menu(app, event.id.as_ref()))
             .on_tray_icon_event(|tray, event| {
                 #[cfg(target_os = "macos")]
@@ -287,7 +310,7 @@ mod imp {
         let tray = builder.build(app)?;
         #[cfg(target_os = "macos")]
         {
-            let _ = tray.set_tooltip(Some("Limusic"));
+            let _ = tray.set_tooltip(Some(crate::brand::APP_NAME));
             patch_macos_tray();
         }
         #[cfg(not(target_os = "macos"))]

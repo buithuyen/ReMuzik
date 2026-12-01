@@ -123,8 +123,14 @@ pub fn start() {
     }
     let _ = REGISTRY.set(Mutex::new(Registry { map: HashMap::new(), order: VecDeque::new() }));
     tracing::info!(port, "audio proxy listening on loopback");
+    spawn_accept(listener);
+}
 
-    tauri::async_runtime::spawn(async move {
+/// Handle of the current accept loop, so a rebind can retire the dead one.
+static ACCEPT_TASK: Mutex<Option<tokio::task::AbortHandle>> = Mutex::new(None);
+
+fn spawn_accept(listener: TcpListener) {
+    let task = tauri::async_runtime::spawn(async move {
         let Ok(listener) = tokio::net::TcpListener::from_std(listener) else { return };
         loop {
             let (stream, _) = match listener.accept().await {
@@ -147,6 +153,39 @@ pub fn start() {
             });
         }
     });
+    if let Ok(mut slot) = ACCEPT_TASK.lock() {
+        if let Some(old) = slot.replace(task.inner().abort_handle()) {
+            old.abort();
+        }
+    }
+}
+
+/// Make sure the loopback listener still answers; rebind it on the SAME port if not.
+///
+/// iOS invalidates a suspended app's listening sockets. The accept loop then never fails loudly:
+/// the port just refuses connections, so every AVPlayer load of a `127.0.0.1` URL dies with no data
+/// ("play does nothing, next switches track but stays silent"). The port is baked into URLs the
+/// queue already holds, so it has to come back on the same number. Cheap (one loopback connect),
+/// so callers run it before each load.
+pub async fn ensure_alive() {
+    let Some((port, _)) = ENDPOINT.get() else { return };
+    let port = *port;
+    let probe = tokio::time::timeout(
+        Duration::from_millis(400),
+        tokio::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port)),
+    )
+    .await;
+    if matches!(probe, Ok(Ok(_))) {
+        return;
+    }
+    match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
+        Ok(l) if l.set_nonblocking(true).is_ok() => {
+            tracing::warn!(port, "audio proxy: listener was dead, rebound on the same port");
+            spawn_accept(l);
+        }
+        Ok(_) => tracing::warn!(port, "audio proxy: rebind set_nonblocking failed"),
+        Err(e) => tracing::warn!(port, error = %e, "audio proxy: rebind failed"),
+    }
 }
 
 /// Register one YouTube stream URL (with the headers it needs) and return the loopback URL mpv

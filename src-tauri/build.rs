@@ -1,4 +1,18 @@
 fn main() {
+    // Display name for Rust (`brand::APP_NAME`). Same field the UI reads via vite → brand.ts.
+    // Rename the app by changing `productName` in tauri.conf.json.
+    println!("cargo:rerun-if-changed=tauri.conf.json");
+    let display_name = product_name_from_conf().unwrap_or_else(|| "ReMuzik".into());
+    println!("cargo:rustc-env=APP_DISPLAY_NAME={display_name}");
+
+    // iOS via `cargo tauri ios build`: it runs `cargo build --lib`, which also links the `cdylib`
+    // on its own. The Swift half of Tauri and its plugins (`_register_plugin`, `_init_plugin_dialog`,
+    // ...) only exists inside the Xcode link of the `staticlib`, so that standalone dylib link dies
+    // on "Undefined symbols". Nothing ships the dylib; let it link with those left open.
+    // (`cargo tauri ios dev` never links it, which is why only `build` hits this.)
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("ios") {
+        println!("cargo:rustc-cdylib-link-arg=-Wl,-undefined,dynamic_lookup");
+    }
     // Last.fm API credentials live in a gitignored `lastfm.keys` next to this file (the repo is
     // public — they must never be tracked). Format: `LIMUSIC_LASTFM_API_KEY=…` and
     // `LIMUSIC_LASTFM_API_SECRET=…`, one per line. Exported as compile-time env for `option_env!`
@@ -18,20 +32,19 @@ fn main() {
     // leaves `generate_context!` emitting the old `default_window_icon` (window, tray, taskbar).
     println!("cargo:rerun-if-changed=icons");
 
-    // `tauri-build` links its app manifest into binaries only, so the lib test binary binds
-    // comctl32 v5, which lacks `TaskDialogIndirect`, and dies at load with
-    // STATUS_ENTRYPOINT_NOT_FOUND (0xC0000139). Link the manifest into every target instead.
-    // `/MANIFEST:*` is link.exe syntax, so msvc only. Keep the file identical to tauri-build's
-    // default; the shipped exe uses it too.
-    let mut attributes = tauri_build::Attributes::new();
-    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
-        println!("cargo:rerun-if-changed=windows-app-manifest.xml");
-        let manifest =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("windows-app-manifest.xml");
-        attributes = attributes
-            .windows_attributes(tauri_build::WindowsAttributes::new_without_app_manifest());
-        println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
-        println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", manifest.display());
-    }
-    tauri_build::try_build(attributes).expect("failed to run tauri-build");
+    tauri_build::build()
+}
+
+/// `productName` from tauri.conf.json — the single rename knob for the display name.
+fn product_name_from_conf() -> Option<String> {
+    let conf = std::fs::read_to_string("tauri.conf.json").ok()?;
+    // Tiny parse: avoid a build-dep just for one string. Expect `"productName": "…"`.
+    let key = "\"productName\"";
+    let i = conf.find(key)?;
+    let after = conf[i + key.len()..].trim_start();
+    let after = after.strip_prefix(':')?.trim_start();
+    let after = after.strip_prefix('"')?;
+    let end = after.find('"')?;
+    let name = after[..end].trim();
+    (!name.is_empty()).then(|| name.to_owned())
 }

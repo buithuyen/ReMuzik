@@ -11,6 +11,10 @@
 //! ponytail: a second webview costs a second WebKit web process. Resizing the main window in place
 //! would be cheaper, but it throws away everything the app has rendered on every toggle. Revisit
 //! only if idle memory in mini mode ever matters more than an instant restore.
+//!
+//! Desktop only: an iOS app has one full-screen window, so on mobile [`open`] and [`set_compact`]
+//! refuse, and [`close`] / [`save_position`] find no widget and do nothing.
+#![cfg_attr(mobile, allow(dead_code, unused_imports))]
 
 use std::sync::Arc;
 
@@ -39,6 +43,12 @@ const POS_KEY: &str = "mini_position";
 ///
 /// **Main thread only** — GTK wants window creation there, same rule as the login and cipher
 /// webviews. `commands::open_mini` does the hop.
+#[cfg(mobile)]
+pub fn open(_app: &AppHandle) -> Result<(), String> {
+    Err("the mini player is not available on this platform".into())
+}
+
+#[cfg(desktop)]
 pub fn open(app: &AppHandle) -> Result<(), String> {
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = w.show();
@@ -46,11 +56,11 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     } else {
         let (w, h) = size(app);
         let win = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
-            // Distinct from the main window's "Limusic" so compositor window rules (niri, KDE) can
+            // Distinct from the main window title so compositor window rules (niri, KDE) can
             // match it, and set here because they only read the title the window is created with
             // (#362). Deliberately untranslated: a localised title breaks the rule on a language
             // switch. The app_id can't differ instead, GTK sets that once per process.
-            .title("Limusic Mini Player")
+            .title(format!("{} Mini Player", crate::brand::APP_NAME))
             .inner_size(w, h)
             .resizable(false)
             .decorations(false)
@@ -96,6 +106,12 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
 /// Switch the widget between its full and compact size, and remember the choice. The widget's
 /// layout follows its window's width, so the resize is the whole switch: there is no second copy
 /// of the mode in the webview to disagree with this one.
+#[cfg(mobile)]
+pub fn set_compact(_app: &AppHandle, _compact: bool) -> Result<(), String> {
+    Err("the mini player is not available on this platform".into())
+}
+
+#[cfg(desktop)]
 pub fn set_compact(app: &AppHandle, compact: bool) -> Result<(), String> {
     let win = app.get_webview_window(LABEL).ok_or("the mini player isn't open")?;
     let (w, h) = if compact { COMPACT } else { FULL };

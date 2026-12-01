@@ -1,9 +1,9 @@
 [package]
-name = "limusic-app"
+name = "remuzik-app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Limusic — desktop YouTube Music client"
+description = "ReMuzik — YouTube Music client for iOS"
 rust-version = "1.80"
 
 [lib]
@@ -22,18 +22,12 @@ tracing = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow = { workspace = true }
 thiserror = { workspace = true }
-tauri = { version = "2", features = ["tray-icon", "protocol-asset", "macos-private-api", "image-png"] }
-tauri-plugin-updater = "2"
+# `macos-private-api` sits here, not in the desktop table below: tauri-build checks the CLI-managed
+# features only on this table when tauri appears in it, and `tauri.conf.json` turns
+# `macOSPrivateApi` on. On iOS the feature compiles to nothing.
+tauri = { version = "2", features = ["macos-private-api", "protocol-asset", "image-png"] }
 tauri-plugin-process = "2"
-tauri-plugin-single-instance = "2"
-tauri-plugin-autostart = "2"
-tauri-plugin-global-shortcut = "2"
 rusqlite = { version = "0.32", features = ["bundled"] }
-# Phase 2 extraction stack (cipher + PoToken). context/04, 05, 13.
-# BotGuard runs under deno_core + JSDOM, NOT in a hidden webview. Every token a real browser engine
-# mints is rejected by googlevideo; a minimal-DOM runtime is the only one that produces an accepted
-# one. Measured in `progress/active/webremix-stream-403.md`. This pulls in V8.
-rustypipe-botguard = "0.1.2"
 base64 = "0.22"
 gethostname = "1.1"
 regex = "1"
@@ -48,21 +42,18 @@ http-body-util = "0.1"
 innertube = { path = "../crates/innertube" }
 player = { path = "../crates/player" }
 karaoke = { path = "../crates/karaoke" }
-souvlaki = { version = "0.8.3", default-features = false, features = ["use_zbus"] }
 # Listen Together: shared wire types + WebSocket client (wss via rustls). context/19.
 listen-protocol = { workspace = true }
 tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 futures-util = { workspace = true }
 rand = { workspace = true }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
-discord-rich-presence = "1.1.0"
 # Last.fm API signature (api_sig is md5 of the sorted params + secret), and the stable
 # saved-account key (db.rs::account_key).
 md-5 = "0.10"
 sha2 = "0.10"
 lofty = "0.22.2"
 tauri-plugin-dialog = "2.7.2"
-tauri-plugin-window-state = "2.4.1"
 tauri-plugin-clipboard-manager = "2.3.2"
 # Romanized lyrics (#202, romanize.rs). lindera's build script downloads IPADIC (~12 MB, from
 # GitHub) once and embeds it uncompressed (~45 MB in the binary, borrowed in place, never copied to
@@ -73,8 +64,6 @@ lindera = { version = "=0.30.0", default-features = false, features = ["ipadic"]
 wana_kana = { version = "5", default-features = false }
 pinyin = { version = "0.11", default-features = false, features = ["with_tone"] }
 any_ascii = "0.3"
-# Track-change notifications (notify.rs): D-Bus on Linux, WinRT toasts, NSUserNotification.
-notify-rust = "4"
 # Spotify import (#375, spotify.rs + import.rs). All four were in the lockfile already: zip under
 # the Windows updater, csv and unicode-normalization under lindera, strsim under clap.
 zip = { version = "4", default-features = false, features = ["deflate-flate2"] }
@@ -82,11 +71,34 @@ csv = "1"
 strsim = "0.11"
 unicode-normalization = "0.1"
 
+# Desktop-only dependencies (Linux/Windows/macOS). None of these have a place on mobile:
+# self-update is Apple's job, single-instance/autostart/global-shortcuts/window-state/tray do not
+# exist in the iOS app model, souvlaki is the desktop media-keys backend (iOS gets
+# MPNowPlayingInfoCenter instead), discord-rich-presence and notify-rust are desktop IPC, and
+# rustypipe-botguard pulls in V8, which has no iOS build at all — mobile PoToken comes from
+# BotGuard running in a hidden WKWebView instead (the potoken module hides the difference).
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+tauri = { version = "2", features = ["macos-private-api", "protocol-asset", "tray-icon"] }
+tauri-plugin-updater = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-window-state = "2.4.1"
+souvlaki = { version = "0.8.3", default-features = false, features = ["use_zbus"] }
+discord-rich-presence = "1.1.0"
+# Track-change notifications (notify.rs): D-Bus on Linux, WinRT toasts, NSUserNotification.
+notify-rust = "4"
+# Phase 2 extraction stack (cipher + PoToken). context/04, 05, 13.
+# BotGuard runs under deno_core + JSDOM, NOT in a hidden webview. Every token a real browser engine
+# mints is rejected by googlevideo; a minimal-DOM runtime is the only one that produces an accepted
+# one. Measured in `progress/active/webremix-stream-403.md`. This pulls in V8.
+rustypipe-botguard = "0.1.2"
+
 [dev-dependencies]
 # Mock runtime for the IPC guard test (lib.rs `only_ui`).
 tauri = { version = "2", features = ["test"] }
 
-# Letting a song notification show while Limusic is frontmost (notify.rs, #94). Same objc2 that
+# Letting a song notification show while ReMuzik is frontmost (notify.rs, #94). Same objc2 that
 # mac-notification-sys and tao already pull in.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
@@ -95,9 +107,6 @@ objc2 = "0.6"
 # `Window::hwnd()` hands us a matching HWND.
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.61", features = [
-  "Foundation",
-  "Foundation_Collections",
-  "Media_Control",
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_System_Com",
@@ -114,3 +123,11 @@ libc = "0.2"
 webkit2gtk = { version = "2.0", features = ["v2_40"] }
 # Holding off suspend while playing (inhibit.rs, #347). Already in the tree through notify-rust.
 zbus = "5"
+
+# Lock-screen / Control Center "Now Playing" and remote commands on iOS (media.rs).
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSDictionary", "NSValue", "NSData"] }
+objc2-media-player = { version = "0.3.2", default-features = false, features = ["std", "MPNowPlayingInfoCenter", "MPRemoteCommandCenter", "MPRemoteCommand", "MPRemoteCommandEvent", "MPMediaItem", "block2"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes", "objc2"] }

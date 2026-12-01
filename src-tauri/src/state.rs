@@ -4,7 +4,6 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::Duration;
 
 use std::sync::Arc;
 
@@ -24,12 +23,11 @@ use crate::discord::DiscordHandle;
 use crate::listentogether::{LtSession, SyncCommand};
 use crate::media::MediaHandle;
 use crate::orchestrator::{Orchestrator, PlaybackData, PlaybackPing, ResolveError};
-use crate::watchtime::{Target, Watch};
 
 /// Synthetic browseId for the On Repeat playlist. Not a YouTube id: `get_playlist` intercepts it
 /// and builds the page from local play counts, so it must never collide with a real browseId
 /// (`VL…` / `MPRE…` / `RD…`).
-pub const ON_REPEAT_ID: &str = "LIMUSIC_ON_REPEAT";
+pub const ON_REPEAT_ID: &str = "REMUZIK_ON_REPEAT";
 /// How far back On Repeat looks. A month is long enough to survive a quiet week and short enough
 /// that the list still turns over with what you're actually playing.
 pub const ON_REPEAT_WINDOW_SECS: i64 = 30 * 24 * 60 * 60;
@@ -55,13 +53,6 @@ struct Listen {
     /// The previous position tick, which the next one is measured against.
     last_pos: Option<f64>,
 }
-
-/// How long other media must play before the music pauses, and how long it must stay quiet before
-/// the music resumes. The gap absorbs the status blip when another player switches tracks: YouTube
-/// waits 8 s before autoplaying the next video and reads "not playing" for all of it, so the resume
-/// delay has to outlast that, plus up to a second each way for the watcher's polling.
-const AUTO_PAUSE_DELAY: Duration = Duration::from_secs(1);
-const AUTO_RESUME_DELAY: Duration = Duration::from_secs(10);
 
 pub struct AppState {
     pub it: InnerTube,
@@ -111,21 +102,9 @@ pub struct AppState {
     history_pinged: AtomicBool,
     /// The play being heard right now, for the listening stats (#396). See [`Self::hear`].
     listen: std::sync::Mutex<Listen>,
-    /// The current play's watch time (#764). See [`crate::watchtime`].
-    watch: std::sync::Mutex<Watch>,
     /// Mirror of mpv's pause flag (set in `media_set_playing`). Position ticks must consult this
     /// instead of assuming "playing" — mpv fires `time-pos` on seeks while paused too.
     is_playing: AtomicBool,
-    /// The `auto_pause_other_audio` setting, mirrored so the watcher callback needn't read the db.
-    auto_pause_enabled: AtomicBool,
-    /// The watcher's last report: is another app playing media right now.
-    external_audio: AtomicBool,
-    /// True only while we hold the music paused because of other media, so we resume our own
-    /// pause and never one the user made.
-    auto_paused: AtomicBool,
-    /// Bumped on every state change and settings change; a delayed action runs only if it is
-    /// still the latest.
-    auto_pause_gen: AtomicU64,
     /// The UI shows another linked device's playback (`link_remote_refresh`): its track, position
     /// and queue reach the windows instead of ours, and the playback methods control it.
     remote_on: AtomicBool,
@@ -212,10 +191,6 @@ struct SelectedIdentity {
     channel_id: Option<String>,
     #[serde(default)]
     has_multiple_identities: bool,
-    /// A brand channel's `pageId`, for the watch-history ping (#736). Absent on a channel picked
-    /// before this existed, until it is picked again.
-    #[serde(default)]
-    page_id: Option<String>,
 }
 
 pub enum SignInOutcome {
@@ -233,7 +208,6 @@ impl SelectedIdentity {
             thumbnail: info.thumbnail,
             channel_id: info.channel_id,
             has_multiple_identities,
-            page_id: None,
         })
     }
 
@@ -250,7 +224,6 @@ impl SelectedIdentity {
             thumbnail: refreshed.thumbnail.or_else(|| identity.thumbnail.clone()),
             channel_id: refreshed.channel_id.or_else(|| identity.channel_id.clone()),
             has_multiple_identities,
-            page_id: identity.page_id.clone(),
         }
     }
 
@@ -274,7 +247,6 @@ impl SelectedIdentity {
             thumbnail: self.thumbnail.clone(),
             channel_id: self.channel_id.clone(),
             data_sync_id: self.data_sync_id.clone()?,
-            page_id: self.page_id.clone(),
             is_selected: false,
         })
     }
@@ -309,7 +281,6 @@ fn selected_identity_from_db(db: &Db) -> Option<SelectedIdentity> {
                     // the startup identity refresh determines whether this legacy user has one
                     // channel or several.
                     .unwrap_or(true),
-                page_id: None,
             })
         })
 }
@@ -323,12 +294,6 @@ pub(crate) fn persisted_data_sync_id(db: &Db) -> Option<String> {
     selected_identity_from_db(db)
         .and_then(|identity| identity.data_sync_id)
         .or_else(|| db.get_setting("data_sync_id").filter(|id| !id.is_empty()))
-}
-
-/// The selected brand channel's `(data_sync_id, pageId)`, for the transport's `Session` (#736).
-pub(crate) fn persisted_page_id(db: &Db) -> Option<(String, String)> {
-    let selected = selected_identity_from_db(db)?;
-    Some((selected.data_sync_id?, selected.page_id?))
 }
 
 fn identity_selection_key(data_sync_id: &str) -> String {
@@ -580,12 +545,7 @@ impl AppState {
             reload_mutex: tokio::sync::Mutex::default(),
             history_pinged: AtomicBool::new(false),
             listen: std::sync::Mutex::default(),
-            watch: std::sync::Mutex::new(Watch::new(String::new(), std::time::Instant::now())),
             is_playing: AtomicBool::new(false),
-            auto_pause_enabled: AtomicBool::new(false),
-            external_audio: AtomicBool::new(false),
-            auto_paused: AtomicBool::new(false),
-            auto_pause_gen: AtomicU64::new(0),
             remote_on: AtomicBool::new(false),
             remote_gen: AtomicU64::new(0),
             remote_sent: std::sync::Mutex::default(),
@@ -700,9 +660,9 @@ impl AppState {
     }
 
     /// User-disabled stream clients — comma-separated setting. Also the force-fail lever for the
-    /// rustypipe-solo acceptance test; `LIMUSIC_DISABLED_CLIENTS` env overrides for quick testing.
+    /// rustypipe-solo acceptance test; `REMUZIK_DISABLED_CLIENTS` env overrides for quick testing.
     pub(crate) fn disabled_clients(&self) -> HashSet<String> {
-        let raw = std::env::var("LIMUSIC_DISABLED_CLIENTS")
+        let raw = std::env::var("REMUZIK_DISABLED_CLIENTS")
             .ok()
             .or_else(|| self.db.get_setting("disabled_stream_clients"))
             .unwrap_or_default();
@@ -849,7 +809,6 @@ impl AppState {
                         thumbnail: None,
                         channel_id: None,
                         data_sync_id: data_sync_id.to_owned(),
-                        page_id: None,
                         is_selected: false,
                     });
                 self.activate_identity(
@@ -873,14 +832,8 @@ impl AppState {
             // One channel stays seamless. Reuse the already-fetched active header instead of
             // introducing another network request or a new delegated id into the historical
             // single-account path.
-            let mut selected = SelectedIdentity::from_account_info(active, false)
+            let selected = SelectedIdentity::from_account_info(active, false)
                 .ok_or("That session didn't return an account identity")?;
-            // That one channel can be a brand one, on a Google account with no channel of its
-            // own. The active header carries no page id, so take it from the list row (#736).
-            let only = &identities[0];
-            if selected.data_sync_id.as_deref() == Some(only.data_sync_id.as_str()) {
-                selected.page_id = only.page_id.clone();
-            }
             self.persist_selected_identity(selected, active_visitor_data.as_deref()).inspect_err(
                 |_| {
                     self.restore_auth_transport(
@@ -1023,7 +976,6 @@ impl AppState {
         self.sync_active_account();
         self.forget_playlist_index();
         self.it.set_data_sync_id(selected.data_sync_id.clone());
-        self.it.set_page_id(selected.data_sync_id.clone().zip(selected.page_id.clone()));
         self.clear_comments();
         let _ = self.app.emit("auth-changed", &account);
         Ok(account)
@@ -1148,8 +1100,6 @@ impl AppState {
         };
 
         self.db.restore_account(&account).map_err(|e| format!("Couldn't switch accounts: {e}"))?;
-        // After the switch held, so a rolled-back one keeps the previous channel's page id.
-        self.it.set_page_id(persisted_page_id(&self.db));
         // `account_menu` hands back a login-bound visitorData, and it may already have rotated the
         // jar out from under the row `restore_account` just wrote back. Re-sync both from what the
         // transport actually holds now.
@@ -1341,13 +1291,12 @@ impl AppState {
                 // Cached alongside the URL: a hit skips `/player`, so without it a replay never
                 // registered in watch history — and neither did a first listen whose stream the
                 // gapless lookahead had already cached (issue #83). `None` on rows written before
-                // the column, on a row whose ping an earlier play already sent (#764), and on
-                // whatever YouTube declines a stale `ei` for; the ping is best-effort either way.
-                playback_ping: c.ping_url.zip(c.ping_client).map(|(url, client)| PlaybackPing {
-                    url,
-                    client,
-                    watchtime_url: c.watchtime_url,
-                }),
+                // the column, and on whatever YouTube declines a stale `ei` for; the ping is
+                // best-effort either way.
+                playback_ping: c
+                    .ping_url
+                    .zip(c.ping_client)
+                    .map(|(url, client)| PlaybackPing { url, client }),
                 title: None,
                 artists: None,
                 duration: None,
@@ -1385,10 +1334,6 @@ impl AppState {
                     is_episode: data.is_episode,
                     ping_url: data.playback_ping.as_ref().map(|p| p.url.clone()),
                     ping_client: data.playback_ping.as_ref().map(|p| p.client.clone()),
-                    watchtime_url: data
-                        .playback_ping
-                        .as_ref()
-                        .and_then(|p| p.watchtime_url.clone()),
                     client: Some(data.stream_client.clone()),
                 },
                 now,
@@ -1491,12 +1436,9 @@ impl AppState {
                         q.items.iter_mut().find(|i| i.video_id == item.video_id)
                     {
                         // Search and home cards carry no album name; the radio's own row for the
-                        // same track does (#309). Nor its video twin, signed in (#442), nor the
-                        // "Save to library" toggle: a search row comes from an anonymous request
-                        // and has no account to carry one for (#680).
+                        // same track does (#309). Nor its video twin, signed in (#442).
                         adopt_twin(have, &item);
                         have.album = have.album.take().or(item.album);
-                        have.library = have.library.take().or(item.library);
                     }
                 }
                 // The seed is already playing and Last.fm, Discord and the OS media widget were
@@ -1526,9 +1468,6 @@ impl AppState {
                 }
                 drop(q);
                 self.emit_queue().await;
-                // `start_current` already sent the room this track with a queue of one: the radio
-                // only exists from here, and guests would see nothing after it until it ends.
-                self.lt_broadcast_queue().await;
             }
             Err(e) => tracing::warn!(error = %e, "next() radio hydration failed"),
         }
@@ -1911,10 +1850,21 @@ impl AppState {
     /// loaded but the queue is non-empty, load the current track (applying any resume position);
     /// otherwise just toggle mpv. Keeps the UI's single play/pause button working after a restart.
     pub async fn resume_or_toggle(self: &std::sync::Arc<Self>) {
-        let mut playing = false;
+        self.resume_inner(true).await;
+    }
+
+    /// Explicit play (a lock screen / Control Center "play" command): unlike a toggle it never
+    /// pauses a player that is already playing, so a stale button on the OS side can't invert
+    /// what the user asked for.
+    pub async fn resume(self: &std::sync::Arc<Self>) {
+        self.resume_inner(false).await;
+    }
+
+    async fn resume_inner(self: &std::sync::Arc<Self>, toggle: bool) {
+        let mut playing = true;
         if self.link_route(|v| {
-            playing = !v.playing;
-            Some(if v.playing { RemoteAction::Pause } else { RemoteAction::Play })
+            playing = !toggle || !v.playing;
+            Some(if playing { RemoteAction::Play } else { RemoteAction::Pause })
         }) {
             // Shown at once; the other device's answer follows within a round trip.
             let _ = self.app.emit("playback-state", if playing { "playing" } else { "paused" });
@@ -1923,17 +1873,33 @@ impl AppState {
         if self.lt.is_guest().await {
             return; // guest playback is host-driven
         }
+        // `is_idle` is also true on iOS when the loaded item is dead (expired URL, failed load):
+        // reload the track where the user left off instead of resuming nothing.
         if self.player.is_idle() {
-            let (idx, has_items) = {
+            let (idx, has_items, vid) = {
                 let q = self.queue.lock().await;
-                (q.current, !q.items.is_empty())
+                (q.current, !q.items.is_empty(), q.items.get(q.current).map(|i| i.video_id.clone()))
             };
             if has_items {
+                #[cfg(target_os = "ios")]
+                if let Some(vid) = vid {
+                    let pos = self.current_position();
+                    if pos > 1.0 {
+                        *self.pending_seek.lock().unwrap() = Some((vid, pos));
+                    }
+                }
+                #[cfg(not(target_os = "ios"))]
+                let _ = vid;
+                tracing::info!("resume: player idle or item dead, reloading current track");
                 self.play_index(idx).await;
                 return;
             }
         }
-        let _ = self.player.toggle();
+        if toggle {
+            let _ = self.player.toggle();
+        } else {
+            let _ = self.player.play();
+        }
     }
 
     /// Jump to a specific queue index.
@@ -2023,15 +1989,6 @@ impl AppState {
         if self.start_current(gen).await {
             self.prime_lookahead(gen).await;
         }
-    }
-
-    /// The song a queued music video is the other version of (#767): its id, and the segments that
-    /// take a moment of the song to the video (`twin_position`). `None` for anything but a video
-    /// YouTube pairs with a song.
-    pub async fn video_twin(&self, video_id: &str) -> Option<(String, Vec<innertube::Segment>)> {
-        let q = self.queue.lock().await;
-        let mut row = q.items.iter().find(|i| i.video_id == video_id && i.is_video)?.clone();
-        swap_version(&mut row).then(|| (row.video_id, row.counterpart_segments))
     }
 
     /// The music video settings changed: move the queue's rows onto the version they now pick, so
@@ -2149,6 +2106,14 @@ impl AppState {
             self.queue.lock().await.lookahead_loaded = None;
             if self.start_current(gen).await {
                 self.prime_lookahead(gen).await;
+            } else if self.generation.load(Ordering::SeqCst) == gen {
+                // Nothing in the queue could be resolved (every client refused). The ended item is
+                // still the player's, so without this the UI keeps saying "playing" at the very
+                // end of the last track while nothing plays.
+                let _ = self.player.pause();
+                self.emit_own("playback-state", "paused");
+                self.media_set_playing(false);
+                self.lt_on_play_state(false).await;
             }
             return;
         }
@@ -2182,7 +2147,9 @@ impl AppState {
             q.current_client = q.lookahead_client.take();
             // New track is now playing → fresh history state (mirrors start_current).
             q.playback_ping = q.lookahead_playback_ping.take();
-            self.new_play(&mut q);
+            q.cpn = innertube::generate_cpn();
+            self.history_pinged.store(false, Ordering::Relaxed);
+            self.end_listen();
             q.duration = 0.0;
             q.live = false;
         }
@@ -2328,6 +2295,10 @@ impl AppState {
     /// Resolve + load the current track into mpv (replace). Returns false if resolve failed or the
     /// request was superseded.
     async fn start_current(self: &std::sync::Arc<Self>, gen: u64) -> bool {
+        // iOS reclaims the proxy's listening socket while the app is suspended; revive it before
+        // any loopback URL is handed to the player (see `audioproxy::ensure_alive`).
+        #[cfg(target_os = "ios")]
+        crate::audioproxy::ensure_alive().await;
         // Resolve the current track, auto-skipping any that no client can play (dead / region-locked
         // videos — context/06 "no client could resolve") instead of stalling the queue on them.
         // Bounded: each failure advances current by one, so the loop terminates at the queue tail.
@@ -2469,6 +2440,11 @@ impl AppState {
             data.is_video,
             data.is_episode,
         );
+        // iOS: the row's length can be wrong too (a restored/radio row, or one saved while
+        // AVPlayer was reporting twice the real length). The player response's own length is the
+        // truth about the stream we play, and the end hint + `fix_duration` key off the row.
+        #[cfg(target_os = "ios")]
+        trust_stream_length(&mut item, data.duration.as_deref(), &data.stream_url);
         // A broadcast's picture is segment bases too (#424), so there is no 720p file to pair.
         self.attach_video(&item.video_id, item.is_video && !data.live, &play_u);
         {
@@ -2489,7 +2465,9 @@ impl AppState {
             }
             // Fresh play → fresh history state (context/01 §registerPlayback).
             q.playback_ping = data.playback_ping.clone();
-            self.new_play(&mut q);
+            q.cpn = innertube::generate_cpn();
+            self.history_pinged.store(false, Ordering::Relaxed);
+            self.end_listen();
             q.duration = 0.0;
             // Across a restart too: the restored track is announced before anything resolves it,
             // and a broadcast restored as an ordinary track came back with a seek bar (#424).
@@ -2510,6 +2488,8 @@ impl AppState {
                         data.is_video,
                         data.is_episode,
                     );
+                    #[cfg(target_os = "ios")]
+                    trust_stream_length(qi, data.duration.as_deref(), &data.stream_url);
                 }
             }
         }
@@ -2752,6 +2732,8 @@ impl AppState {
                 data.is_video,
                 data.is_episode,
             );
+            #[cfg(target_os = "ios")]
+            trust_stream_length(qi, data.duration.as_deref(), &data.stream_url);
             // Resolved now, minutes early, so the picture is there the moment the track starts.
             self.attach_video(&qi.video_id, qi.is_video, &url);
         }
@@ -3543,6 +3525,9 @@ impl AppState {
     }
 
     fn emit_now_playing(&self, item: &SongItem, stream_client: &str, live: bool) {
+        // The row's length is what YouTube says the track is; the player is told so it ends there.
+        let row = row_secs(item);
+        self.player.set_end_hint((row > 1.0 && !live).then_some(row));
         self.emit_own("now-playing", Self::now_playing_json(item, stream_client, live));
         self.emit_own("playback-state", "playing");
         // Push the same metadata to the OS media widget (context/16) and Discord. The widget keeps
@@ -3559,7 +3544,7 @@ impl AppState {
             && self.db.get_setting("track_notifications").as_deref() == Some("true")
         {
             // A gapless advance or a Listen Together host's change started on its own, so with the
-            // opt-in it notifies even with Limusic in front (#94). Ceiling: the rare non-primed
+            // opt-in it notifies even with ReMuzik in front (#94). Ceiling: the rare non-primed
             // advance at track end comes through `start_current` like a user's pick, and stays
             // background-only.
             let even_focused = matches!(stream_client, "gapless" | "listen-together")
@@ -3585,7 +3570,13 @@ impl AppState {
                     format!("file://{t}")
                 }
             });
-            m.set_metadata(&item.title, &item.artists, item.album.as_deref(), cover.as_deref());
+            m.set_metadata(
+                &item.video_id,
+                &item.title,
+                &item.artists,
+                item.album.as_deref(),
+                cover.as_deref(),
+            );
         }
     }
 
@@ -3666,11 +3657,6 @@ impl AppState {
     /// `current_position()` here (the last tick can predate a track change) can't poison its
     /// timeline.
     pub fn media_set_playing(&self, playing: bool) {
-        // Any play, the user's or ours, ends our claim on the pause, so a manual resume followed
-        // by a manual pause is never undone by the watcher.
-        if playing {
-            self.auto_paused.store(false, Ordering::Relaxed);
-        }
         self.is_playing.store(playing, Ordering::Relaxed);
         if let Some(m) = &self.media {
             let pos = self.current_position();
@@ -3692,75 +3678,6 @@ impl AppState {
     pub fn set_discord_enabled(&self, on: bool) {
         if let Some(d) = &self.discord {
             d.set_enabled(on);
-        }
-    }
-
-    /// Turn auto-pause on or off at runtime (the `auto_pause_other_audio` setting). Turning it on
-    /// acts at once if other media is already playing; turning it off drops our claim on any pause
-    /// we made and leaves playback as it is.
-    pub fn set_auto_pause_enabled(self: &Arc<Self>, on: bool) {
-        self.auto_pause_enabled.store(on, Ordering::Relaxed);
-        self.auto_pause_gen.fetch_add(1, Ordering::SeqCst); // cancels anything pending
-        if on {
-            if self.external_audio.load(Ordering::Relaxed) {
-                self.schedule_auto_pause(true);
-            }
-        } else {
-            self.auto_paused.store(false, Ordering::Relaxed);
-            // The watcher reports nothing while the setting is off, so a stale "something is playing"
-            // must not survive until the next time it is turned on.
-            self.external_audio.store(false, Ordering::Relaxed);
-        }
-    }
-
-    /// Whether the `auto_pause_other_audio` setting is on. The watcher thread only polls the OS
-    /// while it is.
-    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
-    pub fn auto_pause_enabled(&self) -> bool {
-        self.auto_pause_enabled.load(Ordering::Relaxed)
-    }
-
-    /// Called by the platform watcher whenever it learns whether another app is playing media.
-    /// Repeats of the same answer are ignored, so a chatty watcher can't keep restarting the delay.
-    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
-    pub fn on_external_audio(self: &Arc<Self>, active: bool) {
-        if self.external_audio.swap(active, Ordering::Relaxed) == active {
-            return;
-        }
-        self.schedule_auto_pause(active);
-    }
-
-    fn schedule_auto_pause(self: &Arc<Self>, active: bool) {
-        let generation = self.auto_pause_gen.fetch_add(1, Ordering::SeqCst) + 1;
-        if !self.auto_pause_enabled.load(Ordering::Relaxed) {
-            return;
-        }
-        let me = self.clone();
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(if active { AUTO_PAUSE_DELAY } else { AUTO_RESUME_DELAY }).await;
-            if me.auto_pause_gen.load(Ordering::SeqCst) != generation
-                || !me.auto_pause_enabled.load(Ordering::Relaxed)
-            {
-                return;
-            }
-            me.apply_external_audio(active).await;
-        });
-    }
-
-    async fn apply_external_audio(self: &Arc<Self>, active: bool) {
-        // A host's pause would stop the whole Listen Together room, and while the bar shows another
-        // device this desktop's player is not what the user is controlling.
-        if self.lt.in_room().await || self.showing_remote() {
-            return;
-        }
-        if active {
-            if self.player.is_idle() || self.player.is_paused() {
-                return;
-            }
-            self.auto_paused.store(true, Ordering::Relaxed);
-            let _ = self.player.pause();
-        } else if self.auto_paused.swap(false, Ordering::Relaxed) && self.player.is_paused() {
-            let _ = self.player.play();
         }
     }
 
@@ -4013,18 +3930,9 @@ impl AppState {
     /// §registerPlayback) this counts the play locally (the On Repeat playlist) and fires the
     /// watch-history ping, latched to happen exactly once per play. The ping is additionally
     /// gated on the `enable_history` setting + being logged in. Best-effort (errors logged).
-    /// Every tick also feeds the play's watch time, reported once the ping is out (#764).
     pub async fn on_position(&self, pos: f64) {
         self.record_position(pos);
         self.hear(pos);
-        let playing = self.is_playing.load(Ordering::Relaxed);
-        let due = self.watch.lock().unwrap().tick(
-            pos,
-            playing,
-            std::time::Instant::now(),
-            self.player.volume(),
-        );
-        self.send_watchtime(due);
         // On a karaoke stream, the playhead must stay where it is written. Every seek lands here
         // (the bar, media keys, hotkeys, Listen Together), so this is the one check for all of them.
         if let Some(engine) = self.karaoke_engine() {
@@ -4048,22 +3956,19 @@ impl AppState {
             return;
         }
         let crossed = {
-            let mut q = self.queue.lock().await;
+            let q = self.queue.lock().await;
             // `swap` and not a store: the early-return above reads the flag outside the lock,
             // so the latch has to be the thing that decides, not the read. Latches even if the
             // ping below is missing or fails, so it is never retried.
             if pos >= history_threshold(q.duration)
                 && !self.history_pinged.swap(true, Ordering::Relaxed)
             {
-                // Taken, not cloned: a tracking block is good for one play, so a Repeat One loop
-                // finds none here and fetches its own (#764).
-                Some((q.playback_ping.take(), q.cpn.clone(), q.items.get(q.current).cloned()))
+                Some((q.playback_ping.clone(), q.cpn.clone(), q.items.get(q.current).cloned()))
             } else {
                 None
             }
         };
         let Some((ping, cpn, played)) = crossed else { return };
-        let video_id = played.as_ref().map(|i| i.video_id.clone());
 
         // Local play count (On Repeat, the stats page), on the same threshold. Deliberately not
         // gated on `enable_history` or sign-in: that setting is about registering plays with
@@ -4084,30 +3989,6 @@ impl AppState {
         if !self.history_enabled() || !self.it.is_logged_in() {
             return;
         }
-        let Some(video_id) = video_id.filter(|v| !crate::local::is_local_song(v)) else { return };
-        let Some(me) = self.app.try_state::<Arc<AppState>>().map(|s| s.inner().clone()) else {
-            return;
-        };
-        tauri::async_runtime::spawn(async move { me.register_play(&video_id, ping, &cpn).await });
-    }
-
-    /// Register a play in watch history, then report its watch time from here on (#764).
-    ///
-    /// A tracking block is good for one play. The one that came with the stream is used once and
-    /// dropped from the stream cache; a play with none (a Repeat One loop, a replay off the cache)
-    /// fetches its own, as music.youtube.com does for every loop, so each replay gets its own
-    /// `ei`/`plid` instead of folding into the first.
-    // ponytail: the same video primed as its own lookahead (a one-song queue on repeat-all) is
-    // resolved before this play's ping is spent, so it inherits the same block. Forget the ping at
-    // resolve time instead if that ever matters.
-    async fn register_play(&self, video_id: &str, ping: Option<PlaybackPing>, cpn: &str) {
-        let ping = match ping {
-            Some(p) => {
-                self.db.forget_stream_ping(video_id);
-                Some(p)
-            }
-            None => self.orchestrator.fresh_ping(video_id, &self.disabled_clients()).await,
-        };
         // Say so when there's nothing to ping. This used to be a silent `return`, which is why
         // issue #83 could only be diagnosed by reading the source: the play was dropped with no
         // trace anywhere. Anything above `debug` is noise on a working install, but the line
@@ -4123,40 +4004,29 @@ impl AppState {
             tracing::warn!(client = %ping.client, "watch-history ping: unknown client");
             return;
         };
-        if let Err(e) = self.it.register_playback(&client, &ping.url, cpn, None).await {
-            tracing::warn!(error = %e, "watch-history ping failed");
-            return;
-        }
-        tracing::debug!(client = %ping.client, "watch-history ping sent");
-        if let Some(url) = ping.watchtime_url {
-            let mut w = self.watch.lock().unwrap();
-            // Still this play: the ping can take long enough for the next one to have started.
-            if w.cpn == cpn {
-                w.arm(Target { url, client: ping.client }, std::time::Instant::now());
-            }
-        }
-    }
-
-    /// Send a watch-time report (#764), best-effort, as the client the URL was issued to.
-    fn send_watchtime(&self, due: Option<crate::watchtime::Due>) {
-        let Some(due) = due else { return };
-        let Some(client) = self.clients.get(&due.target.client).cloned() else { return };
         let it = self.it.clone();
         tauri::async_runtime::spawn(async move {
-            let r = &due.report;
-            match it.report_watchtime(&client, &due.target.url, &due.cpn, r).await {
-                Ok(()) => tracing::debug!(
-                    stretches = ?r.stretches,
-                    playing = r.next_in.is_some(),
-                    last = r.last,
-                    "watch time reported"
-                ),
-                Err(e) => tracing::debug!(error = %e, "watch-time report failed"),
+            match it.register_playback(&client, &ping.url, &cpn, None).await {
+                Ok(()) => tracing::debug!(client = %ping.client, "watch-history ping sent"),
+                Err(e) => tracing::warn!(error = %e, "watch-history ping failed"),
             }
         });
     }
 
     /// Latest mpv-reported track duration (secs), feeding the history-ping threshold + OS scrubber.
+    /// What to show as the track's length. A player that disagrees wildly with the row (AVPlayer
+    /// reads twice the real length off a YouTube AAC stream) loses to the row.
+    pub async fn fix_duration(&self, secs: f64) -> f64 {
+        #[cfg(target_os = "ios")]
+        if let Some(item) = self.current_item().await {
+            let row = row_secs(&item);
+            if row > 1.0 && (secs > row * 1.15 || secs < row * 0.85) {
+                return row;
+            }
+        }
+        secs
+    }
+
     pub async fn on_duration(&self, secs: f64) {
         if secs.is_finite() && secs > 0.0 {
             self.queue.lock().await.duration = secs;
@@ -4442,6 +4312,10 @@ impl AppState {
         }
         let live = self.db.get_setting("live_video").as_deref() == Some(&items[current].video_id);
         let pos = self.db.get_setting("queue_position").and_then(|s| s.parse::<f64>().ok());
+        // Mobile opens a restored track from its start: a stale mid-song position next to a
+        // freshly launched player reads as a bug.
+        #[cfg(mobile)]
+        let pos: Option<f64> = None;
         // A broadcast resumes at its live edge, so its saved position means nothing.
         if let Some(p) = pos.filter(|p| *p > 0.0 && !live) {
             *self.pending_seek.lock().unwrap() = Some((items[current].video_id.clone(), p));
@@ -4559,7 +4433,9 @@ impl AppState {
     pub async fn on_looped(&self) {
         let duration = {
             let mut q = self.queue.lock().await;
-            self.new_play(&mut q);
+            q.cpn = innertube::generate_cpn();
+            self.history_pinged.store(false, Ordering::Relaxed);
+            self.end_listen();
             q.duration
         };
         if let Some(item) = self.current_item().await {
@@ -4574,8 +4450,6 @@ impl AppState {
         let pos = f64::from_bits(self.latest_position.load(Ordering::SeqCst));
         self.db.set_setting("queue_position", &pos.to_string());
         self.save_listen(&mut self.listen.lock().unwrap());
-        let due = self.watch.lock().unwrap().pause(std::time::Instant::now(), self.player.volume());
-        self.send_watchtime(due);
     }
 
     /// Credit the time since the last position tick to the play being heard (#396). mpv ticks
@@ -4602,18 +4476,6 @@ impl AppState {
             self.db.set_listen_secs(row, l.heard as i64);
             l.saved = l.heard;
         }
-    }
-
-    /// A fresh play starts (a new track, or Repeat One starting this one over): a new `cpn`, the
-    /// history latch and the listen count reset, and the play before it closes its watch time.
-    fn new_play(&self, q: &mut QueueState) {
-        q.cpn = innertube::generate_cpn();
-        self.history_pinged.store(false, Ordering::Relaxed);
-        self.end_listen();
-        let now = std::time::Instant::now();
-        let old =
-            std::mem::replace(&mut *self.watch.lock().unwrap(), Watch::new(q.cpn.clone(), now));
-        self.send_watchtime(old.close(now, self.player.volume()));
     }
 
     /// A new track starts: settle the play before it and count this one from zero.
@@ -4798,7 +4660,9 @@ impl AppState {
             // ping went out with the last local track's ping. After the load, not before: the old
             // track plays on through the resolve and that time is still its own.
             q.playback_ping = data.playback_ping.clone();
-            self.new_play(&mut q);
+            q.cpn = innertube::generate_cpn();
+            self.history_pinged.store(false, Ordering::Relaxed);
+            self.end_listen();
             q.duration = 0.0;
             q.live = data.live;
             // The wire row carries neither flag, so this guest's own `/player` reply sets them, as
@@ -5089,6 +4953,17 @@ impl AppState {
             return;
         }
         self.update_repeat(|_| mode).await;
+    }
+
+    /// Shuffle on/off and the repeat mode (0 off, 1 all, 2 one), for the iOS widgets.
+    pub async fn playback_modes(&self) -> (bool, u8) {
+        let q = self.queue.lock().await;
+        let repeat = match q.repeat {
+            RepeatMode::Off => 0,
+            RepeatMode::All => 1,
+            RepeatMode::One => 2,
+        };
+        (q.shuffle_orig.is_some(), repeat)
     }
 
     /// Advance repeat mode Off -> All -> One -> Off (the global hotkey; the UI cycles itself).
@@ -6508,7 +6383,7 @@ fn adopt_twin(into: &mut SongItem, from: &SongItem) -> bool {
 /// Where `pos` (seconds into this version) falls in its counterpart, through the segment playing
 /// (#520, #535). An intro or a break in the video has no moment in the song, so it lands where the
 /// song picks up again; past the last segment, at its end. No segments: the same timestamp.
-pub(crate) fn twin_position(pos: f64, segments: &[innertube::Segment]) -> f64 {
+fn twin_position(pos: f64, segments: &[innertube::Segment]) -> f64 {
     let ms = (pos * 1000.0).round() as i64;
     let twin_ms = match segments.iter().find(|s| ms < s.start_ms + s.duration_ms) {
         Some(s) => s.twin_start_ms + (ms - s.start_ms).max(0),
@@ -6529,6 +6404,31 @@ pub(crate) fn wants_video(db: &Db) -> bool {
 /// Put a row on the version [`wants_video`] picked. False when it is already there or has no other.
 pub(crate) fn prefer_version(item: &mut SongItem, video: bool) -> bool {
     item.is_video != video && swap_version(item)
+}
+
+/// Replace a row's duration with the stream's own length when the two disagree by more than 15%
+/// (or the row has none). The length comes from the player response's `lengthSeconds`, else from
+/// the `dur=` parameter googlevideo puts in every stream URL: some clients (VISIONOS here) return
+/// no `lengthSeconds`, radio rows carry no duration, and AVPlayer itself reads twice the real
+/// length off the fragmented MP4, so without this the bar shows two songs' worth.
+#[cfg(target_os = "ios")]
+fn trust_stream_length(item: &mut SongItem, length_seconds: Option<&str>, stream_url: &str) {
+    let from_response = length_seconds.and_then(|s| s.trim().parse::<f64>().ok());
+    let from_url = || {
+        let query = stream_url.split_once('?')?.1;
+        query
+            .split('&')
+            .find_map(|kv| kv.strip_prefix("dur="))
+            .and_then(|v| v.parse::<f64>().ok())
+    };
+    let Some(secs) = from_response.or_else(from_url).filter(|s| s.is_finite() && *s > 1.0) else {
+        return;
+    };
+    let row = row_secs(item);
+    if row <= 1.0 || (row - secs).abs() > secs * 0.15 {
+        tracing::info!(video_id = %item.video_id, row, secs, "row length replaced by the stream's own");
+        item.duration = Some(format_duration((secs * 1000.0).round() as i64));
+    }
 }
 
 /// Fill a missing item duration from the player response's `lengthSeconds` (e.g. "167") — the
