@@ -1,0 +1,923 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		01E84B4D18AADEC4EA8D657D /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 897555567658274061C5B46E /* UIKit.framework */; };
+		0A75F0CC5E1B18047C2BD671 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9F77F74C9A8DF4EB15B1189B /* CoreGraphics.framework */; };
+		12553AB67017F1C0D9BB1AF1 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DC9C3E1D1238FC0E413C20AC /* WidgetKit.framework */; };
+		1B51B0D170BBFFAE5890C4EA /* Feed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400ADB4887D2A57D102DC04E /* Feed.swift */; };
+		23120D92A5FB809CD48252CD /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 896838969628D24A42E75212 /* AppIntents.framework */; };
+		23AC0296D253F486356EAAAE /* CarPlay.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1F58D66275B6D6360343222B /* CarPlay.framework */; };
+		25D3F0F0E8B637FA79ADDC28 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 58DBA4521B8F338B4D09FD6A /* GoogleService-Info.plist */; };
+		273205A97DF35A506B0C6893 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 2BFB03D6013D83ED32BA8136 /* LaunchScreen.storyboard */; };
+		2AEC461A54ED6319C32A813F /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2B17F1A9650B8034D172777D /* AVFoundation.framework */; };
+		30430912A9ABBF5D7354C44E /* LinkHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91132282F13C31DCB33C145E /* LinkHandler.swift */; };
+		33C6F234072F46BCAE883B7D /* MediaPlayer.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 39A4A47FB3BD9B8894D32197 /* MediaPlayer.framework */; };
+		3E54C936A060B96A045F95E7 /* Intents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35DFF471A874CF62976E024B /* Intents.swift */; };
+		53D259FDBBE604B9A99F4F90 /* Feed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400ADB4887D2A57D102DC04E /* Feed.swift */; };
+		580DD152AF11FB6989F5E6C3 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 808E6B665C8A2B106A61238B /* libapp.a */; };
+		64D4CCF467C1C5AA4EB0C177 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 236BF74699B258A725273C94 /* Assets.xcassets */; };
+		6A9713763BDC88029F7BF671 /* ReMuzikCarPlay.m in Sources */ = {isa = PBXBuildFile; fileRef = 8462706407757D6A0EFEC996 /* ReMuzikCarPlay.m */; };
+		6D8072CB6BCCE98752E0F99B /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = 565597C706E5DD9078ED28C2 /* main.mm */; };
+		76C616F068AF5FDACC63BEC2 /* AppShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4E4C31F07EBA66A87006420 /* AppShortcuts.swift */; };
+		8C82AA58DB1470743EA06B94 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CDFCA20A084A687CF7A8B772 /* MetalKit.framework */; };
+		919FE54803EE4A6E62C4E4C0 /* CoreMedia.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 227C5A8EAD438ACC95EE963D /* CoreMedia.framework */; };
+		965329C5C7104FF7DECF71D7 /* NowPlayingSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B326891626DDBD7021093C4 /* NowPlayingSnapshot.swift */; };
+		9A1ED25FCCBD6E286D18BE59 /* Controls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84F9C47AF5895CE7EE00E3E5 /* Controls.swift */; };
+		9DFD15ECFFE05BB8ED6567B6 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 482C042CECA0990993302C45 /* WebKit.framework */; };
+		A322AC5121CFAD6D20F7E1C4 /* FeedWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B19C802D67C48CE0A770B2C /* FeedWidgets.swift */; };
+		A3C83C8775BAF32F774CF19F /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 896838969628D24A42E75212 /* AppIntents.framework */; settings = {ATTRIBUTES = (Weak, ); }; };
+		A45DEF454001C65DFC05DED0 /* ReMuzikFirebase.m in Sources */ = {isa = PBXBuildFile; fileRef = 9F8F0F32E16719A48EC30642 /* ReMuzikFirebase.m */; };
+		B41712D2E7BBC42C8077269E /* AVFAudio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3905B0491F4EC99CCEDB15F0 /* AVFAudio.framework */; };
+		B81427A024C9899AB867FC33 /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = EDCF3AB26D647ED368D2BD04 /* FirebaseAnalytics */; };
+		C0187BE6C570DE570BEC5317 /* WidgetCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = C878A99CE5FB5B38466F14EA /* WidgetCommands.swift */; };
+		C3663FF5D17CC6D1DF7B8FA7 /* FirebaseRemoteConfig in Frameworks */ = {isa = PBXBuildFile; productRef = 6EE053A87204B4956254B87E /* FirebaseRemoteConfig */; };
+		C757CD4A940EF58D6949020A /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = 6618E586E1253B9A526356A4 /* FirebaseCrashlytics */; };
+		CCAD83AB3AD0BCA5E03BBC81 /* ReMuzikWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15BE350C011723A82E376AB /* ReMuzikWidgets.swift */; };
+		D48AEBBB580879BF51848D79 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 73D68292CFB791396129783D /* assets */; };
+		D4BEC4F8651683279E63612D /* Intents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35DFF471A874CF62976E024B /* Intents.swift */; };
+		D8104EB0AFA40033B774C651 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 29FB289CB9EF1C9D28B97594 /* Metal.framework */; };
+		E98239F556366255FE5D9A91 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 6B1871969C006214B502E003 /* FirebaseCore */; };
+		EBD775F1BCE1E34B05ECB251 /* remuzik-widget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 844DEA0510DFD2B070911F49 /* remuzik-widget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		F0091D871F48024A30B76500 /* NowPlayingSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B326891626DDBD7021093C4 /* NowPlayingSnapshot.swift */; };
+		F4C5A05573CF61BBAACC9343 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2EC8E81CE49467C69D1E3489 /* SwiftUI.framework */; };
+		F5CA07C310E31F3CC53372DB /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7BE83DEBF0FC562ED41928D4 /* Security.framework */; };
+		F5E157F95C2A24C1434FA31A /* WidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32F8AFF88A0A955B1142BE1A /* WidgetBridge.swift */; };
+		F77BBF034F5C4894D771D3C9 /* WidgetCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = C878A99CE5FB5B38466F14EA /* WidgetCommands.swift */; };
+		FDA3E8BA9DFD1EE5732AF37E /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A256582F14DEC01E9137716C /* QuartzCore.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		AD0B14269162E876DAFC6E36 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F313FEC567EA3A46B59F0766 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7A7E7DD998B0A84182603634;
+			remoteInfo = "remuzik-widget";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		B0D4F6203B0FD276C4191D4E /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				EBD775F1BCE1E34B05ECB251 /* remuzik-widget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		00A942E057A0DB5A0064F2DD /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
+		05973BBF7CC1A92158C5C8F1 /* lastfm.rs */ = {isa = PBXFileReference; path = lastfm.rs; sourceTree = "<group>"; };
+		0B3EFC52D79A64DCB49ABE36 /* fetcher.rs */ = {isa = PBXFileReference; path = fetcher.rs; sourceTree = "<group>"; };
+		0F466CB27B87E875EA6417EF /* remuzik-app_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "remuzik-app_iOS.entitlements"; sourceTree = "<group>"; };
+		12F9AE2A0D6EEE53F8773A4A /* nativevideo_windows.rs */ = {isa = PBXFileReference; path = nativevideo_windows.rs; sourceTree = "<group>"; };
+		15D2FA37272BF82A5E89BF8F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		1F58D66275B6D6360343222B /* CarPlay.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CarPlay.framework; path = System/Library/Frameworks/CarPlay.framework; sourceTree = SDKROOT; };
+		1FFAD054BC59276F4CCD6047 /* flags.rs */ = {isa = PBXFileReference; path = flags.rs; sourceTree = "<group>"; };
+		20ED1F489C15C5C19E19B9E5 /* local.rs */ = {isa = PBXFileReference; path = local.rs; sourceTree = "<group>"; };
+		227C5A8EAD438ACC95EE963D /* CoreMedia.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMedia.framework; path = System/Library/Frameworks/CoreMedia.framework; sourceTree = SDKROOT; };
+		22AA5830C4278EF063A75FBD /* diagnostics.rs */ = {isa = PBXFileReference; path = diagnostics.rs; sourceTree = "<group>"; };
+		236BF74699B258A725273C94 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		237F2E7021263567D7C542B6 /* orchestrator.rs */ = {isa = PBXFileReference; path = orchestrator.rs; sourceTree = "<group>"; };
+		29FB289CB9EF1C9D28B97594 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		2A0E37DE1D15F6DC555135BF /* state.rs */ = {isa = PBXFileReference; path = state.rs; sourceTree = "<group>"; };
+		2A886EB77079CE463FB260D4 /* carplay.rs */ = {isa = PBXFileReference; path = carplay.rs; sourceTree = "<group>"; };
+		2B17F1A9650B8034D172777D /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		2B8CC88F8C1D8C55E7E3D197 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		2BFB03D6013D83ED32BA8136 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		2EC8E81CE49467C69D1E3489 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		310190B7879F754601C7E0DB /* listenbrainz.rs */ = {isa = PBXFileReference; path = listenbrainz.rs; sourceTree = "<group>"; };
+		32F8AFF88A0A955B1142BE1A /* WidgetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetBridge.swift; sourceTree = "<group>"; };
+		35DFF471A874CF62976E024B /* Intents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents.swift; sourceTree = "<group>"; };
+		3905B0491F4EC99CCEDB15F0 /* AVFAudio.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFAudio.framework; path = System/Library/Frameworks/AVFAudio.framework; sourceTree = SDKROOT; };
+		39A4A47FB3BD9B8894D32197 /* MediaPlayer.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MediaPlayer.framework; path = System/Library/Frameworks/MediaPlayer.framework; sourceTree = SDKROOT; };
+		3A0F2D0762F2C73CC0D58676 /* remuzik-widget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "remuzik-widget.entitlements"; sourceTree = "<group>"; };
+		3B553A3C4684109397C7FD66 /* audioproxy.rs */ = {isa = PBXFileReference; path = audioproxy.rs; sourceTree = "<group>"; };
+		3FC43D58C1D9366DAD7069E3 /* lyrics.rs */ = {isa = PBXFileReference; path = lyrics.rs; sourceTree = "<group>"; };
+		400ADB4887D2A57D102DC04E /* Feed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Feed.swift; sourceTree = "<group>"; };
+		40A31C54E250BBCED242C10D /* blocked.rs */ = {isa = PBXFileReference; path = blocked.rs; sourceTree = "<group>"; };
+		471095F4C3EB65995A6CBF75 /* stats.rs */ = {isa = PBXFileReference; path = stats.rs; sourceTree = "<group>"; };
+		482C042CECA0990993302C45 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
+		529707462BA1454F02A430CB /* hotkeys.rs */ = {isa = PBXFileReference; path = hotkeys.rs; sourceTree = "<group>"; };
+		565597C706E5DD9078ED28C2 /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
+		58DBA4521B8F338B4D09FD6A /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
+		5B76B3208368B294A3402036 /* webview.rs */ = {isa = PBXFileReference; path = webview.rs; sourceTree = "<group>"; };
+		5FF75DE08EB4C8FE49200EC5 /* sleeptimer.rs */ = {isa = PBXFileReference; path = sleeptimer.rs; sourceTree = "<group>"; };
+		655AB85CB65A0D3D08F7C4E6 /* nativevideo.rs */ = {isa = PBXFileReference; path = nativevideo.rs; sourceTree = "<group>"; };
+		666F6DC1E28A4FDE5EE6CE7C /* inhibit.rs */ = {isa = PBXFileReference; path = inhibit.rs; sourceTree = "<group>"; };
+		6B19C802D67C48CE0A770B2C /* FeedWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedWidgets.swift; sourceTree = "<group>"; };
+		6BDA78FFD1F06C843E86A44F /* matugen.rs */ = {isa = PBXFileReference; path = matugen.rs; sourceTree = "<group>"; };
+		6FC7ECB681AB2FF9B5DB55E9 /* tray.rs */ = {isa = PBXFileReference; path = tray.rs; sourceTree = "<group>"; };
+		7114E99CDD4A0B319AE5ED34 /* http.rs */ = {isa = PBXFileReference; path = http.rs; sourceTree = "<group>"; };
+		7123DC374F3457812960B003 /* media.rs */ = {isa = PBXFileReference; path = media.rs; sourceTree = "<group>"; };
+		73D68292CFB791396129783D /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
+		7BE83DEBF0FC562ED41928D4 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
+		7E318393EFC5EDC6017E9198 /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
+		808E6B665C8A2B106A61238B /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
+		844DEA0510DFD2B070911F49 /* remuzik-widget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = "remuzik-widget.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		8462706407757D6A0EFEC996 /* ReMuzikCarPlay.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ReMuzikCarPlay.m; sourceTree = "<group>"; };
+		84F9C47AF5895CE7EE00E3E5 /* Controls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Controls.swift; sourceTree = "<group>"; };
+		891BE3DA17B47FB9CF5A0825 /* karaoke.rs */ = {isa = PBXFileReference; path = karaoke.rs; sourceTree = "<group>"; };
+		896838969628D24A42E75212 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
+		897555567658274061C5B46E /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
+		8AE476A49CC5BA7F9CB9A7D4 /* session.rs */ = {isa = PBXFileReference; path = session.rs; sourceTree = "<group>"; };
+		8B326891626DDBD7021093C4 /* NowPlayingSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingSnapshot.swift; sourceTree = "<group>"; };
+		8BCC06A48D1E71D61C486CDD /* spotify.rs */ = {isa = PBXFileReference; path = spotify.rs; sourceTree = "<group>"; };
+		8D4304A05D7B268131F5DB71 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		8F892267605537211D2B5F2C /* appicon.rs */ = {isa = PBXFileReference; path = appicon.rs; sourceTree = "<group>"; };
+		91132282F13C31DCB33C145E /* LinkHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkHandler.swift; sourceTree = "<group>"; };
+		939A396A70DAD0391BA5CF1B /* commands.rs */ = {isa = PBXFileReference; path = commands.rs; sourceTree = "<group>"; };
+		96E9413BE1203FEAAFFDE13E /* windowtitle.rs */ = {isa = PBXFileReference; path = windowtitle.rs; sourceTree = "<group>"; };
+		98D12E2A1B2EB43299EF6483 /* brand.rs */ = {isa = PBXFileReference; path = brand.rs; sourceTree = "<group>"; };
+		9C981606FF51D686F8366396 /* db.rs */ = {isa = PBXFileReference; path = db.rs; sourceTree = "<group>"; };
+		9DDBEB5452512AD887E7F1E5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		9F77F74C9A8DF4EB15B1189B /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		9F8F0F32E16719A48EC30642 /* ReMuzikFirebase.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ReMuzikFirebase.m; sourceTree = "<group>"; };
+		A252DBBFBE5ABC5F7E04C04F /* limusic.rs */ = {isa = PBXFileReference; path = limusic.rs; sourceTree = "<group>"; };
+		A256582F14DEC01E9137716C /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		A34154EC90C8A7DAC7600175 /* karaoke_runtime.rs */ = {isa = PBXFileReference; path = karaoke_runtime.rs; sourceTree = "<group>"; };
+		A4E4C31F07EBA66A87006420 /* AppShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppShortcuts.swift; sourceTree = "<group>"; };
+		ACF10C1DB8E568217BCA000D /* widgetfeed.rs */ = {isa = PBXFileReference; path = widgetfeed.rs; sourceTree = "<group>"; };
+		AD6D9FB3865287D51002CC37 /* notify.rs */ = {isa = PBXFileReference; path = notify.rs; sourceTree = "<group>"; };
+		AF4684811B3CCA1BA7C1EE3E /* discord.rs */ = {isa = PBXFileReference; path = discord.rs; sourceTree = "<group>"; };
+		B4281D6992C877342F0E5262 /* botguard_mobile.rs */ = {isa = PBXFileReference; path = botguard_mobile.rs; sourceTree = "<group>"; };
+		B526148E946A73CC64FEA4DA /* karaoke_model.rs */ = {isa = PBXFileReference; path = karaoke_model.rs; sourceTree = "<group>"; };
+		B6D3CFDFA1106E1FDF3BE0F3 /* romanize.rs */ = {isa = PBXFileReference; path = romanize.rs; sourceTree = "<group>"; };
+		BA620248681D8108193B6FF3 /* videoproxy.rs */ = {isa = PBXFileReference; path = videoproxy.rs; sourceTree = "<group>"; };
+		BCA5687A86FC4325C51BC8C2 /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
+		BF86D10F32B480177BDA3885 /* extractor.rs */ = {isa = PBXFileReference; path = extractor.rs; sourceTree = "<group>"; };
+		C4439272DA2F93EA2CBBC86E /* botguard.rs */ = {isa = PBXFileReference; path = botguard.rs; sourceTree = "<group>"; };
+		C46187EE0E49361BFF15AD74 /* devicelink.rs */ = {isa = PBXFileReference; path = devicelink.rs; sourceTree = "<group>"; };
+		C713048B40B1BDFEF21D443C /* remuzik-app_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "remuzik-app_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		C878A99CE5FB5B38466F14EA /* WidgetCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetCommands.swift; sourceTree = "<group>"; };
+		CA59FE49850555532D8A10CA /* mini.rs */ = {isa = PBXFileReference; path = mini.rs; sourceTree = "<group>"; };
+		CDFCA20A084A687CF7A8B772 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
+		D15BE350C011723A82E376AB /* ReMuzikWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReMuzikWidgets.swift; sourceTree = "<group>"; };
+		DC9C3E1D1238FC0E413C20AC /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		DEFAE40AF926DDCE9D0A35DC /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		DFC2420F47A95409B4DA96CC /* config.rs */ = {isa = PBXFileReference; path = config.rs; sourceTree = "<group>"; };
+		EEF6C947BCD3105F2416A657 /* taskbar.rs */ = {isa = PBXFileReference; path = taskbar.rs; sourceTree = "<group>"; };
+		F5A7CA98EBD2DCD752C0ABCB /* import.rs */ = {isa = PBXFileReference; path = import.rs; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		002B0BF9881DB760180BBD69 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				12553AB67017F1C0D9BB1AF1 /* WidgetKit.framework in Frameworks */,
+				F4C5A05573CF61BBAACC9343 /* SwiftUI.framework in Frameworks */,
+				23120D92A5FB809CD48252CD /* AppIntents.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		18D951F885984455949080A4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				580DD152AF11FB6989F5E6C3 /* libapp.a in Frameworks */,
+				E98239F556366255FE5D9A91 /* FirebaseCore in Frameworks */,
+				B81427A024C9899AB867FC33 /* FirebaseAnalytics in Frameworks */,
+				C757CD4A940EF58D6949020A /* FirebaseCrashlytics in Frameworks */,
+				C3663FF5D17CC6D1DF7B8FA7 /* FirebaseRemoteConfig in Frameworks */,
+				A3C83C8775BAF32F774CF19F /* AppIntents.framework in Frameworks */,
+				B41712D2E7BBC42C8077269E /* AVFAudio.framework in Frameworks */,
+				2AEC461A54ED6319C32A813F /* AVFoundation.framework in Frameworks */,
+				23AC0296D253F486356EAAAE /* CarPlay.framework in Frameworks */,
+				919FE54803EE4A6E62C4E4C0 /* CoreMedia.framework in Frameworks */,
+				0A75F0CC5E1B18047C2BD671 /* CoreGraphics.framework in Frameworks */,
+				33C6F234072F46BCAE883B7D /* MediaPlayer.framework in Frameworks */,
+				D8104EB0AFA40033B774C651 /* Metal.framework in Frameworks */,
+				8C82AA58DB1470743EA06B94 /* MetalKit.framework in Frameworks */,
+				FDA3E8BA9DFD1EE5732AF37E /* QuartzCore.framework in Frameworks */,
+				F5CA07C310E31F3CC53372DB /* Security.framework in Frameworks */,
+				01E84B4D18AADEC4EA8D657D /* UIKit.framework in Frameworks */,
+				9DFD15ECFFE05BB8ED6567B6 /* WebKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		34ED78CF165C64110F86A009 /* src */ = {
+			isa = PBXGroup;
+			children = (
+				8F892267605537211D2B5F2C /* appicon.rs */,
+				3B553A3C4684109397C7FD66 /* audioproxy.rs */,
+				40A31C54E250BBCED242C10D /* blocked.rs */,
+				98D12E2A1B2EB43299EF6483 /* brand.rs */,
+				2A886EB77079CE463FB260D4 /* carplay.rs */,
+				939A396A70DAD0391BA5CF1B /* commands.rs */,
+				9C981606FF51D686F8366396 /* db.rs */,
+				C46187EE0E49361BFF15AD74 /* devicelink.rs */,
+				22AA5830C4278EF063A75FBD /* diagnostics.rs */,
+				AF4684811B3CCA1BA7C1EE3E /* discord.rs */,
+				1FFAD054BC59276F4CCD6047 /* flags.rs */,
+				529707462BA1454F02A430CB /* hotkeys.rs */,
+				7114E99CDD4A0B319AE5ED34 /* http.rs */,
+				F5A7CA98EBD2DCD752C0ABCB /* import.rs */,
+				666F6DC1E28A4FDE5EE6CE7C /* inhibit.rs */,
+				B526148E946A73CC64FEA4DA /* karaoke_model.rs */,
+				A34154EC90C8A7DAC7600175 /* karaoke_runtime.rs */,
+				891BE3DA17B47FB9CF5A0825 /* karaoke.rs */,
+				05973BBF7CC1A92158C5C8F1 /* lastfm.rs */,
+				BCA5687A86FC4325C51BC8C2 /* lib.rs */,
+				A252DBBFBE5ABC5F7E04C04F /* limusic.rs */,
+				310190B7879F754601C7E0DB /* listenbrainz.rs */,
+				20ED1F489C15C5C19E19B9E5 /* local.rs */,
+				3FC43D58C1D9366DAD7069E3 /* lyrics.rs */,
+				7E318393EFC5EDC6017E9198 /* main.rs */,
+				6BDA78FFD1F06C843E86A44F /* matugen.rs */,
+				7123DC374F3457812960B003 /* media.rs */,
+				CA59FE49850555532D8A10CA /* mini.rs */,
+				12F9AE2A0D6EEE53F8773A4A /* nativevideo_windows.rs */,
+				655AB85CB65A0D3D08F7C4E6 /* nativevideo.rs */,
+				AD6D9FB3865287D51002CC37 /* notify.rs */,
+				237F2E7021263567D7C542B6 /* orchestrator.rs */,
+				B6D3CFDFA1106E1FDF3BE0F3 /* romanize.rs */,
+				8AE476A49CC5BA7F9CB9A7D4 /* session.rs */,
+				5FF75DE08EB4C8FE49200EC5 /* sleeptimer.rs */,
+				8BCC06A48D1E71D61C486CDD /* spotify.rs */,
+				2A0E37DE1D15F6DC555135BF /* state.rs */,
+				471095F4C3EB65995A6CBF75 /* stats.rs */,
+				EEF6C947BCD3105F2416A657 /* taskbar.rs */,
+				6FC7ECB681AB2FF9B5DB55E9 /* tray.rs */,
+				BA620248681D8108193B6FF3 /* videoproxy.rs */,
+				5B76B3208368B294A3402036 /* webview.rs */,
+				ACF10C1DB8E568217BCA000D /* widgetfeed.rs */,
+				96E9413BE1203FEAAFFDE13E /* windowtitle.rs */,
+				5BFBC6F0062D1FBE9EAEA207 /* cipher */,
+				99BE5166EE51D976DBF318F7 /* listentogether */,
+				89387EEC172723A87A17A27C /* potoken */,
+			);
+			name = src;
+			path = ../../src;
+			sourceTree = "<group>";
+		};
+		49DA8FD9BE6B8BD835A51E1A /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				400ADB4887D2A57D102DC04E /* Feed.swift */,
+				35DFF471A874CF62976E024B /* Intents.swift */,
+				8B326891626DDBD7021093C4 /* NowPlayingSnapshot.swift */,
+				C878A99CE5FB5B38466F14EA /* WidgetCommands.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		517579FBCED610D046321A31 /* remuzik-app_iOS */ = {
+			isa = PBXGroup;
+			children = (
+				58DBA4521B8F338B4D09FD6A /* GoogleService-Info.plist */,
+				9DDBEB5452512AD887E7F1E5 /* Info.plist */,
+				0F466CB27B87E875EA6417EF /* remuzik-app_iOS.entitlements */,
+			);
+			path = "remuzik-app_iOS";
+			sourceTree = "<group>";
+		};
+		5BE88730D48415C991A9CFBE /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				C713048B40B1BDFEF21D443C /* remuzik-app_iOS.app */,
+				844DEA0510DFD2B070911F49 /* remuzik-widget.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		5BFBC6F0062D1FBE9EAEA207 /* cipher */ = {
+			isa = PBXGroup;
+			children = (
+				DFC2420F47A95409B4DA96CC /* config.rs */,
+				BF86D10F32B480177BDA3885 /* extractor.rs */,
+				0B3EFC52D79A64DCB49ABE36 /* fetcher.rs */,
+				8D4304A05D7B268131F5DB71 /* mod.rs */,
+			);
+			path = cipher;
+			sourceTree = "<group>";
+		};
+		78E6A0FA2BBC665D001D0C86 = {
+			isa = PBXGroup;
+			children = (
+				73D68292CFB791396129783D /* assets */,
+				236BF74699B258A725273C94 /* Assets.xcassets */,
+				2BFB03D6013D83ED32BA8136 /* LaunchScreen.storyboard */,
+				7D6518851D183193D17E4A6C /* Externals */,
+				517579FBCED610D046321A31 /* remuzik-app_iOS */,
+				E07C66E771899E299E39C4DE /* Sources */,
+				34ED78CF165C64110F86A009 /* src */,
+				ED328F0AA7F88D8FCE6AFAAE /* Widget */,
+				E69F1D0206028152618416B5 /* Frameworks */,
+				5BE88730D48415C991A9CFBE /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		7D6518851D183193D17E4A6C /* Externals */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = Externals;
+			sourceTree = "<group>";
+		};
+		89387EEC172723A87A17A27C /* potoken */ = {
+			isa = PBXGroup;
+			children = (
+				B4281D6992C877342F0E5262 /* botguard_mobile.rs */,
+				C4439272DA2F93EA2CBBC86E /* botguard.rs */,
+				2B8CC88F8C1D8C55E7E3D197 /* mod.rs */,
+			);
+			path = potoken;
+			sourceTree = "<group>";
+		};
+		99BE5166EE51D976DBF318F7 /* listentogether */ = {
+			isa = PBXGroup;
+			children = (
+				DEFAE40AF926DDCE9D0A35DC /* mod.rs */,
+			);
+			path = listentogether;
+			sourceTree = "<group>";
+		};
+		B36F1BD1EEC633DC511F1F36 /* remuzik-app */ = {
+			isa = PBXGroup;
+			children = (
+				A4E4C31F07EBA66A87006420 /* AppShortcuts.swift */,
+				91132282F13C31DCB33C145E /* LinkHandler.swift */,
+				565597C706E5DD9078ED28C2 /* main.mm */,
+				8462706407757D6A0EFEC996 /* ReMuzikCarPlay.m */,
+				9F8F0F32E16719A48EC30642 /* ReMuzikFirebase.m */,
+				32F8AFF88A0A955B1142BE1A /* WidgetBridge.swift */,
+				F86BD795F0A9F7B90364B623 /* bindings */,
+			);
+			path = "remuzik-app";
+			sourceTree = "<group>";
+		};
+		E07C66E771899E299E39C4DE /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				B36F1BD1EEC633DC511F1F36 /* remuzik-app */,
+				49DA8FD9BE6B8BD835A51E1A /* Shared */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		E69F1D0206028152618416B5 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				896838969628D24A42E75212 /* AppIntents.framework */,
+				3905B0491F4EC99CCEDB15F0 /* AVFAudio.framework */,
+				2B17F1A9650B8034D172777D /* AVFoundation.framework */,
+				1F58D66275B6D6360343222B /* CarPlay.framework */,
+				9F77F74C9A8DF4EB15B1189B /* CoreGraphics.framework */,
+				227C5A8EAD438ACC95EE963D /* CoreMedia.framework */,
+				808E6B665C8A2B106A61238B /* libapp.a */,
+				39A4A47FB3BD9B8894D32197 /* MediaPlayer.framework */,
+				29FB289CB9EF1C9D28B97594 /* Metal.framework */,
+				CDFCA20A084A687CF7A8B772 /* MetalKit.framework */,
+				A256582F14DEC01E9137716C /* QuartzCore.framework */,
+				7BE83DEBF0FC562ED41928D4 /* Security.framework */,
+				2EC8E81CE49467C69D1E3489 /* SwiftUI.framework */,
+				897555567658274061C5B46E /* UIKit.framework */,
+				482C042CECA0990993302C45 /* WebKit.framework */,
+				DC9C3E1D1238FC0E413C20AC /* WidgetKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		ED328F0AA7F88D8FCE6AFAAE /* Widget */ = {
+			isa = PBXGroup;
+			children = (
+				84F9C47AF5895CE7EE00E3E5 /* Controls.swift */,
+				6B19C802D67C48CE0A770B2C /* FeedWidgets.swift */,
+				15D2FA37272BF82A5E89BF8F /* Info.plist */,
+				3A0F2D0762F2C73CC0D58676 /* remuzik-widget.entitlements */,
+				D15BE350C011723A82E376AB /* ReMuzikWidgets.swift */,
+			);
+			name = Widget;
+			path = Sources/Widget;
+			sourceTree = "<group>";
+		};
+		F86BD795F0A9F7B90364B623 /* bindings */ = {
+			isa = PBXGroup;
+			children = (
+				00A942E057A0DB5A0064F2DD /* bindings.h */,
+			);
+			path = bindings;
+			sourceTree = "<group>";
+		};
+		"TEMP_153D3885-FBB4-41E4-8B8F-587021138015" /* x86_64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = x86_64;
+			sourceTree = "<group>";
+		};
+		"TEMP_B5034551-A6DE-48DD-A5AB-6526A2D19B8B" /* arm64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = arm64;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		7A7E7DD998B0A84182603634 /* remuzik-widget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2665062CFEDE47C6B73CD4B4 /* Build configuration list for PBXNativeTarget "remuzik-widget" */;
+			buildPhases = (
+				D108E1A93C05C495684BEA55 /* Sources */,
+				002B0BF9881DB760180BBD69 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "remuzik-widget";
+			packageProductDependencies = (
+			);
+			productName = "remuzik-widget";
+			productReference = 844DEA0510DFD2B070911F49 /* remuzik-widget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		F0AF09C9C1D926A3017643CB /* remuzik-app_iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 984E526D12904EA27FFC4615 /* Build configuration list for PBXNativeTarget "remuzik-app_iOS" */;
+			buildPhases = (
+				9DE3A83991F857558EA82BDA /* Build Rust Code */,
+				10E0B73F9E3A8BB1287AEAB2 /* Sources */,
+				B46B077EAC24EFA6B52929BE /* Resources */,
+				18D951F885984455949080A4 /* Frameworks */,
+				B0D4F6203B0FD276C4191D4E /* Embed Foundation Extensions */,
+				2013651B7659F80185AE0DF4 /* Upload Crashlytics dSYMs */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				90580A1396110AA4E8F6E8AC /* PBXTargetDependency */,
+			);
+			name = "remuzik-app_iOS";
+			packageProductDependencies = (
+				6B1871969C006214B502E003 /* FirebaseCore */,
+				EDCF3AB26D647ED368D2BD04 /* FirebaseAnalytics */,
+				6618E586E1253B9A526356A4 /* FirebaseCrashlytics */,
+				6EE053A87204B4956254B87E /* FirebaseRemoteConfig */,
+			);
+			productName = "remuzik-app_iOS";
+			productReference = C713048B40B1BDFEF21D443C /* remuzik-app_iOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F313FEC567EA3A46B59F0766 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					7A7E7DD998B0A84182603634 = {
+						DevelopmentTeam = HRJ3G63Q48;
+					};
+					F0AF09C9C1D926A3017643CB = {
+						DevelopmentTeam = HRJ3G63Q48;
+					};
+				};
+			};
+			buildConfigurationList = 8E5ACDFF7A2A5E69155E7DF4 /* Build configuration list for PBXProject "remuzik-app" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 78E6A0FA2BBC665D001D0C86;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				142E35FB5B1EDD67779807A3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 5BE88730D48415C991A9CFBE /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				F0AF09C9C1D926A3017643CB /* remuzik-app_iOS */,
+				7A7E7DD998B0A84182603634 /* remuzik-widget */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B46B077EAC24EFA6B52929BE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				64D4CCF467C1C5AA4EB0C177 /* Assets.xcassets in Resources */,
+				25D3F0F0E8B637FA79ADDC28 /* GoogleService-Info.plist in Resources */,
+				273205A97DF35A506B0C6893 /* LaunchScreen.storyboard in Resources */,
+				D48AEBBB580879BF51848D79 /* assets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		2013651B7659F80185AE0DF4 /* Upload Crashlytics dSYMs */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${TARGET_NAME}",
+				"$(SRCROOT)/$(BUILT_PRODUCTS_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Upload Crashlytics dSYMs";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Uploads dSYMs to Crashlytics. Skipped when the plist is not bundled (fresh clone).\nPLIST=\"${SRCROOT}/remuzik-app_iOS/GoogleService-Info.plist\"\nRUN=\"${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run\"\nif [ -f \"$PLIST\" ] && [ -x \"$RUN\" ]; then \"$RUN\"; fi\n";
+		};
+		9DE3A83991F857558EA82BDA /* Build Rust Code */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Rust Code";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a",
+				"$(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Xcode launches build scripts with a bare PATH; find cargo, node and pnpm the way a shell would.\nexport PATH=\"$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/Library/pnpm:$HOME/.volta/bin:$PATH\"\ncargo tauri ios xcode-script -v --platform \"${PLATFORM_DISPLAY_NAME:?}\" --sdk-root \"${SDKROOT:?}\" --framework-search-paths \"${FRAMEWORK_SEARCH_PATHS:?}\" --header-search-paths \"${HEADER_SEARCH_PATHS:?}\" --gcc-preprocessor-definitions \"${GCC_PREPROCESSOR_DEFINITIONS:-}\" --configuration \"${CONFIGURATION:?}\" ${FORCE_COLOR} ${ARCHS:?}\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		10E0B73F9E3A8BB1287AEAB2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				76C616F068AF5FDACC63BEC2 /* AppShortcuts.swift in Sources */,
+				53D259FDBBE604B9A99F4F90 /* Feed.swift in Sources */,
+				D4BEC4F8651683279E63612D /* Intents.swift in Sources */,
+				30430912A9ABBF5D7354C44E /* LinkHandler.swift in Sources */,
+				965329C5C7104FF7DECF71D7 /* NowPlayingSnapshot.swift in Sources */,
+				6A9713763BDC88029F7BF671 /* ReMuzikCarPlay.m in Sources */,
+				A45DEF454001C65DFC05DED0 /* ReMuzikFirebase.m in Sources */,
+				F5E157F95C2A24C1434FA31A /* WidgetBridge.swift in Sources */,
+				C0187BE6C570DE570BEC5317 /* WidgetCommands.swift in Sources */,
+				6D8072CB6BCCE98752E0F99B /* main.mm in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D108E1A93C05C495684BEA55 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9A1ED25FCCBD6E286D18BE59 /* Controls.swift in Sources */,
+				1B51B0D170BBFFAE5890C4EA /* Feed.swift in Sources */,
+				A322AC5121CFAD6D20F7E1C4 /* FeedWidgets.swift in Sources */,
+				3E54C936A060B96A045F95E7 /* Intents.swift in Sources */,
+				F0091D871F48024A30B76500 /* NowPlayingSnapshot.swift in Sources */,
+				CCAD83AB3AD0BCA5E03BBC81 /* ReMuzikWidgets.swift in Sources */,
+				F77BBF034F5C4894D771D3C9 /* WidgetCommands.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		90580A1396110AA4E8F6E8AC /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7A7E7DD998B0A84182603634 /* remuzik-widget */;
+			targetProxy = AD0B14269162E876DAFC6E36 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2A69CC718BB3F7C4582CD997 /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = (
+					arm64,
+				);
+				CODE_SIGN_ENTITLEMENTS = "Sources/Widget/remuzik-widget.entitlements";
+				DEVELOPMENT_TEAM = HRJ3G63Q48;
+				ENABLE_BITCODE = NO;
+				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
+				INFOPLIST_FILE = Sources/Widget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.remuzik.app.widget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = release;
+		};
+		351AABC4F7F9A1BCDD7D783C /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = debug;
+		};
+		4669A574341A221C76000B3C /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = release;
+		};
+		89255E3A1B029D8C96949607 /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = (
+					arm64,
+				);
+				CODE_SIGN_ENTITLEMENTS = "Sources/Widget/remuzik-widget.entitlements";
+				DEVELOPMENT_TEAM = HRJ3G63Q48;
+				ENABLE_BITCODE = NO;
+				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
+				INFOPLIST_FILE = Sources/Widget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.remuzik.app.widget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = debug;
+		};
+		AC89986C8DEC8941CA77C871 /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ARCHS = (
+					arm64,
+				);
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "remuzik-app_iOS/remuzik-app_iOS.entitlements";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "HRJ3G63Q48";
+				ENABLE_BITCODE = NO;
+				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\".\"",
+				);
+				INFOPLIST_FILE = "remuzik-app_iOS/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.remuzik.app;
+				PRODUCT_NAME = "ReMuzik";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALID_ARCHS = arm64;
+			};
+			name = debug;
+		};
+		D2365260962AEADFF963762B /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ARCHS = (
+					arm64,
+				);
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "remuzik-app_iOS/remuzik-app_iOS.entitlements";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "HRJ3G63Q48";
+				ENABLE_BITCODE = NO;
+				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\".\"",
+				);
+				INFOPLIST_FILE = "remuzik-app_iOS/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.remuzik.app;
+				PRODUCT_NAME = "ReMuzik";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALID_ARCHS = arm64;
+			};
+			name = release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2665062CFEDE47C6B73CD4B4 /* Build configuration list for PBXNativeTarget "remuzik-widget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				89255E3A1B029D8C96949607 /* debug */,
+				2A69CC718BB3F7C4582CD997 /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+		8E5ACDFF7A2A5E69155E7DF4 /* Build configuration list for PBXProject "remuzik-app" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				351AABC4F7F9A1BCDD7D783C /* debug */,
+				4669A574341A221C76000B3C /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+		984E526D12904EA27FFC4615 /* Build configuration list for PBXNativeTarget "remuzik-app_iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC89986C8DEC8941CA77C871 /* debug */,
+				D2365260962AEADFF963762B /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		142E35FB5B1EDD67779807A3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 11.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		6618E586E1253B9A526356A4 /* FirebaseCrashlytics */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 142E35FB5B1EDD67779807A3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCrashlytics;
+		};
+		6B1871969C006214B502E003 /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 142E35FB5B1EDD67779807A3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCore;
+		};
+		6EE053A87204B4956254B87E /* FirebaseRemoteConfig */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 142E35FB5B1EDD67779807A3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseRemoteConfig;
+		};
+		EDCF3AB26D647ED368D2BD04 /* FirebaseAnalytics */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 142E35FB5B1EDD67779807A3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAnalytics;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = F313FEC567EA3A46B59F0766 /* Project object */;
+}
