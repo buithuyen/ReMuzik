@@ -17,3 +17,10 @@
 # the startup log. Do NOT read /proc/<pid>/environ: it is the environment the process was *execed*
 # with and is never updated, so nothing `std::env::set_var` does in `run()` ever shows up there,
 # and WebKit's process launcher filters the web process's environment on top of that.
+
+[env]
+# rquickjs-sys runs bindgen on iOS (crates/innertube/Cargo.toml) and hands libclang the Rust triple
+# `aarch64-apple-ios-sim`, which current Xcode clang rejects ("version 'sim' ... is invalid").
+# A later --target wins, so give it the triple clang spells for the simulator. Cargo's [env] reaches
+# build scripts started from Xcode's "Build Rust Code" phase, where a shell variable does not.
+BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim = "--target=arm64-apple-ios15.0-simulator"
