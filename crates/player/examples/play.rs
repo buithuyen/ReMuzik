@@ -2,7 +2,7 @@
 //! Defaults to the Phase-0 spike tones. Plays A then B gaplessly and prints events.
 //!
 //! Also the quickest way to see mpv's own log, which the app forwards into `tracing`:
-//! `LIMUSIC_MPV_LOG=v RUST_LOG=info cargo run -p player --example play`
+//! `REMUZIK_MPV_LOG=v RUST_LOG=info cargo run -p player --example play`
 
 use std::collections::HashMap;
 

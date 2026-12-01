@@ -17,6 +17,9 @@ urlencoding = "2"
 base64 = "0.22"
 futures-util = { workspace = true }
 rustypipe = { version = "0.11", default-features = false, features = ["rustls-tls-webpki-roots"] }
+# rquickjs-sys 0.9 ships no prebuilt bindings for apple-ios targets; `bindgen` generates them at
+# build time (needs libclang from Xcode). Feature unifies with rustypipe's own rquickjs dep.
+rquickjs = { version = "0.9", features = ["bindgen"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "test-util"] }

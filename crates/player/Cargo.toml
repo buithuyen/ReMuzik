@@ -10,10 +10,43 @@ tracing = { workspace = true }
 thiserror = { workspace = true }
 anyhow = { workspace = true }
 serde = { workspace = true }
+
+# Desktop: libmpv. iOS links AVFoundation instead (see target cfg below).
+[target.'cfg(not(target_os = "ios"))'.dependencies]
 # libmpv2 is the maintained fork of the abandoned `libmpv` crate (adopted in the Phase 0 spike).
 libmpv2 = "4"
 libmpv2-sys = "4"
 libc = "0.2"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+  "NSArray",
+  "NSDictionary",
+  "NSError",
+  "NSNotification",
+  "NSObject",
+  "NSOperation",
+  "NSString",
+  "NSURL",
+  "NSValue",
+  "block2",
+] }
+objc2-av-foundation = { version = "0.3.2", default-features = false, features = [
+  "AVAsset",
+  "AVPlayer",
+  "AVPlayerItem",
+  "block2",
+  "dispatch2",
+  "objc2-core-media",
+] }
+objc2-avf-audio = { version = "0.3.2", default-features = false, features = [
+  "AVAudioSession",
+  "AVAudioSessionTypes",
+] }
+objc2-core-media = { version = "0.3.2", default-features = false, features = ["CMTime"] }
+dispatch2 = { version = "0.3.1", default-features = false, features = ["std", "block2", "objc2"] }
+block2 = "0.6"
 
 [dev-dependencies]
 tempfile = "3"

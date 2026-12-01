@@ -304,6 +304,17 @@ pub fn find_format(data: &StreamingData, quality: AudioQuality) -> Option<&Forma
     // before anything else: a dub is never the better stream, at any bitrate.
     let original: Vec<&Format> = audio.iter().copied().filter(|f| f.is_original()).collect();
     let audio = if original.is_empty() { audio } else { original };
+    // AVPlayer (iOS) cannot decode WebM/Opus, which is otherwise the top-scoring audio. Keep to the
+    // MP4/AAC (or MP3) formats there; fall back to everything only if none exist.
+    #[cfg(target_os = "ios")]
+    let audio = {
+        let playable: Vec<&Format> = audio
+            .iter()
+            .copied()
+            .filter(|f| !f.mime_type.contains("webm") && !f.mime_type.contains("opus"))
+            .collect();
+        if playable.is_empty() { audio } else { playable }
+    };
     match quality {
         AudioQuality::High | AudioQuality::Auto => audio.into_iter().max_by(|a, b| {
             a.quality_rank()
@@ -601,9 +612,6 @@ mod tests {
 pub struct PlaybackTracking {
     #[serde(default)]
     pub videostats_playback_url: Option<BaseUrl>,
-    /// Where the play's watch time is reported after the playback ping (#764).
-    #[serde(default)]
-    pub videostats_watchtime_url: Option<BaseUrl>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
